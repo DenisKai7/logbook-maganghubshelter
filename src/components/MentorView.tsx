@@ -23,6 +23,7 @@ import {
   getKanbanReview,
   getKanbanNotes,
   getKanbanEvidence,
+  getKanbanAjukanReview,
   getDailyDate,
   getDailyStart,
   getDailyEnd,
@@ -131,6 +132,8 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
   const [reviewNoteStatus, setReviewNoteStatus] = useState<'Menunggu' | 'Disetujui' | 'Revisi' | 'Ditolak'>('Menunggu');
   const [reviewNoteText, setReviewNoteText] = useState('');
   const [reviewNoteLoading, setReviewNoteLoading] = useState(false);
+  // ponytail: status tugas kanban yang dapat diatur mentor di dalam modal Review & Catatan
+  const [reviewKanbanStatus, setReviewKanbanStatus] = useState<KanbanStatus>('To Do');
 
   // Mentor add task modal state
   const [kanbanModalOpen, setKanbanModalOpen] = useState(false);
@@ -546,11 +549,13 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       // Kanban item
       setReviewNoteStatus((getKanbanReview(item) as any) || 'Menunggu');
       setReviewNoteText(item.Catatan_Mentor || '');
+      setReviewKanbanStatus(getKanbanStatus(item));
     } else {
       // Daily activity
       const dailyItem = item as DailyActivity;
       setReviewNoteStatus((getDailyStatusReview(dailyItem) as any) || 'Menunggu');
       setReviewNoteText(dailyItem.Note || dailyItem.Catatan_Mentor || '');
+      setReviewKanbanStatus('To Do');
     }
     setReviewNoteModalOpen(true);
   };
@@ -566,12 +571,44 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       const id = isKanban
         ? String(kanbanTarget.Plan_ID || kanbanTarget.No)
         : dailyTarget.Log_ID || String(dailyTarget.No);
+
+      // ponytail: jika review Disetujui pada kanban, otomatis status tugas menjadi Done
+      let finalKanbanStatus: KanbanStatus | undefined = undefined;
+      if (isKanban) {
+        finalKanbanStatus = reviewNoteStatus === 'Disetujui' ? 'Done' : reviewKanbanStatus;
+      }
+
       const res = await api.reviewItem(user.email, pin, {
         id,
         type: isKanban ? 'weekly' : 'daily',
         status: reviewNoteStatus,
         catatan: reviewNoteText.trim(),
+        ...(isKanban && finalKanbanStatus ? { statusTask: finalKanbanStatus } : {}),
       });
+
+      // Sinkronkan perubahan status kanban ke sheet jika mentor memilih Done/Cancelled manual
+      if (isKanban && res.status === 'success' && finalKanbanStatus) {
+        await api.saveKanban(user.email, pin, {
+          no: kanbanTarget.No || kanbanTarget.Plan_ID,
+          id: String(kanbanTarget.No || kanbanTarget.Plan_ID),
+          task: getKanbanTask(kanbanTarget),
+          peserta: getKanbanPeserta(kanbanTarget, data.mentees),
+          user: getKanbanUser(kanbanTarget) || getKanbanPeserta(kanbanTarget, data.mentees),
+          userId: kanbanTarget.User_ID,
+          mentorId: kanbanTarget.Mentor_ID || user.userId,
+          priority: getKanbanPriority(kanbanTarget),
+          status: finalKanbanStatus,
+          dueDate: getKanbanDueDate(kanbanTarget),
+          start: getKanbanStartDate(kanbanTarget) !== '-' ? getKanbanStartDate(kanbanTarget) : '',
+          end: finalKanbanStatus === 'Done' ? getTodayStr() : (getKanbanEndDate(kanbanTarget) !== '-' ? getKanbanEndDate(kanbanTarget) : ''),
+          evidence: getKanbanEvidence(kanbanTarget),
+          review: reviewNoteStatus,
+          ajukanReview: getKanbanAjukanReview(kanbanTarget) ? 'true' : 'false',
+          targetMingguan: getKanbanTask(kanbanTarget),
+          mingguKe: getKanbanDueDate(kanbanTarget),
+        });
+      }
+
       if (res.status === 'success') {
         setReviewNoteModalOpen(false);
         onRefresh();
@@ -1653,6 +1690,32 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                 ))}
               </select>
             </div>
+
+            {isKanbanItem(reviewNoteTarget) && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-[#d4d4d4] mb-1.5">
+                  Status Tugas
+                  {reviewNoteStatus === 'Disetujui' && (
+                    <span className="ml-1.5 text-[10px] font-normal text-emerald-700 dark:text-[#4ec9b0]">
+                      (otomatis Done karena Disetujui)
+                    </span>
+                  )}
+                </label>
+                <select
+                  value={reviewNoteStatus === 'Disetujui' ? 'Done' : reviewKanbanStatus}
+                  disabled={reviewNoteStatus === 'Disetujui'}
+                  onChange={e => setReviewKanbanStatus(e.target.value as KanbanStatus)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white disabled:opacity-60"
+                >
+                  {KANBAN_STATUS_OPTIONS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-slate-400 dark:text-[#858585] block mt-0.5">
+                  Peserta hanya bisa mengubah ke To Do / In Progress. Mentor dapat menentukan Done atau Cancelled.
+                </span>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-[#d4d4d4] mb-1">

@@ -6,6 +6,7 @@ import {
   KanbanItem,
   KANBAN_PRIORITY_OPTIONS,
   KANBAN_STATUS_OPTIONS,
+  KANBAN_PARTICIPANT_STATUS_OPTIONS,
   KanbanPriority,
   KanbanStatus,
   ACTIVITY_STATUS_OPTIONS,
@@ -32,7 +33,8 @@ import {
   getKanbanStartDate,
   getKanbanEndDate,
   getKanbanReview,
-  getKanbanEvidence
+  getKanbanEvidence,
+  getKanbanAjukanReview
 } from '../types';
 import { api, formatIndonesianDate, computeDurationMinutes } from '../api';
 import { StatusBadge } from './StatusBadge';
@@ -98,6 +100,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
     start: data.today,
     end: '',
     evidence: '',
+    ajukanReview: false,
   });
   const [kanbanLoading, setKanbanLoading] = useState(false);
   const [kanbanError, setKanbanError] = useState('');
@@ -303,6 +306,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
       start: data.today,
       end: '',
       evidence: '',
+      ajukanReview: false,
     });
     setKanbanError('');
     setKanbanModalOpen(true);
@@ -323,6 +327,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
       start: getKanbanStartDate(item) !== '-' ? getKanbanStartDate(item) : '',
       end: getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : '',
       evidence: getKanbanEvidence(item),
+      ajukanReview: getKanbanAjukanReview(item),
     });
     setKanbanError('');
     setKanbanModalOpen(true);
@@ -332,6 +337,10 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
     const review = getKanbanReview(item);
     if (review === 'Disetujui' || review === 'Ditolak') {
       alert('Task yang sudah disetujui atau ditolak tidak dapat diubah statusnya.');
+      return;
+    }
+    if (!KANBAN_PARTICIPANT_STATUS_OPTIONS.includes(newStatus as any)) {
+      alert('Peserta hanya dapat mengubah status ke To Do atau In Progress.');
       return;
     }
     try {
@@ -347,9 +356,10 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
         status: newStatus,
         dueDate: getKanbanDueDate(item),
         start: getKanbanStartDate(item) !== '-' ? getKanbanStartDate(item) : '',
-        end: newStatus === 'Done' ? (getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : data.today) : (getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : ''),
+        end: getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : '',
         evidence: getKanbanEvidence(item),
         review: review,
+        ajukanReview: getKanbanAjukanReview(item) ? 'true' : 'false',
         targetMingguan: getKanbanTask(item),
         mingguKe: getKanbanDueDate(item),
       });
@@ -396,6 +406,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
         end: kanbanForm.end,
         evidence: kanbanForm.evidence.trim(),
         review: editingKanban ? getKanbanReview(editingKanban) : 'Menunggu',
+        ajukanReview: kanbanForm.ajukanReview ? 'true' : 'false',
         targetMingguan: kanbanForm.task.trim(),
         mingguKe: kanbanForm.dueDate,
       });
@@ -988,21 +999,37 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
                 value={kanbanForm.status}
                 onChange={e => {
                   const newStatus = e.target.value as KanbanStatus;
-                  const updated = { ...kanbanForm, status: newStatus };
-                  // Auto-fill End Date when status = Done
-                  if (newStatus === 'Done' && !kanbanForm.end) {
-                    updated.end = data.today;
-                  }
-                  setKanbanForm(updated);
+                  setKanbanForm({ ...kanbanForm, status: newStatus });
                 }}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white font-semibold"
               >
-                {KANBAN_STATUS_OPTIONS.map(opt => (
+                {KANBAN_PARTICIPANT_STATUS_OPTIONS.map(opt => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
                 ))}
               </select>
+              <span className="text-[10px] text-slate-400 dark:text-[#858585] block mt-0.5">
+                *Done / Cancelled hanya dapat ditentukan oleh mentor
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/50 dark:bg-[#342c15]/40 border border-amber-200/60 dark:border-[#5a4d22]/60">
+            <input
+              id="ajukanReview"
+              type="checkbox"
+              checked={kanbanForm.ajukanReview}
+              onChange={e => setKanbanForm({ ...kanbanForm, ajukanReview: e.target.checked })}
+              className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#0b4e8c] focus:ring-[#0b4e8c]"
+            />
+            <div className="text-xs">
+              <label htmlFor="ajukanReview" className="font-semibold text-slate-800 dark:text-[#d4d4d4] cursor-pointer">
+                Ajukan Review
+              </label>
+              <p className="text-[11px] text-slate-500 dark:text-[#858585] mt-0.5">
+                Centang agar mentor dapat melakukan review dan memberi catatan pada task ini.
+              </p>
             </div>
           </div>
 

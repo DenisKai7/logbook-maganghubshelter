@@ -563,6 +563,13 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
     const reviewVal = String(
       payload.review || payload.catatan || "Menunggu",
     ).trim();
+    const ajukanReviewVal =
+      payload.ajukanReview !== undefined
+        ? String(payload.ajukanReview).trim().toLowerCase() === "true" ||
+          String(payload.ajukanReview).trim() === "1" ||
+          String(payload.ajukanReview).trim().toLowerCase() === "ya" ||
+          String(payload.ajukanReview).trim().toLowerCase() === "yes"
+        : false;
 
     // Mentor multi-assign mock support
     if (
@@ -594,6 +601,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
           Notes: "",
           User_ID: String(assignee.userId || "").trim(),
           Mentor_ID: user.userId,
+          Ajukan_Review: ajukanReviewVal ? "true" : "false",
           Plan_ID: "WP-" + String(nextNo).padStart(3, "0"),
           Tanggal_Input: getTodayStr(),
           Minggu_Ke: dueDateVal,
@@ -637,6 +645,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
         target.Evidence = evidenceVal;
         // Jika peserta magang mengupdate kanban, reset Review ke Menunggu
         target.Review = user.role === "Peserta" ? "Menunggu" : reviewVal;
+        target.Ajukan_Review = ajukanReviewVal ? "true" : "false";
         saveMockDB(db);
         return { status: "success", message: "Kanban berhasil diperbarui." };
       }
@@ -663,6 +672,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
       Notes: "",
       User_ID: user.userId,
       Mentor_ID: user.mentorId || "",
+      Ajukan_Review: ajukanReviewVal ? "true" : "false",
 
       // Compatibility
       Plan_ID: "WP-" + String(nextNo).padStart(3, "0"),
@@ -838,7 +848,21 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
 
     target.Status = payload.status;
     target.Catatan_Mentor = String(payload.catatan || "").trim();
-    if (payload.type !== "weekly") {
+    if (payload.type === "weekly") {
+      const kanbanTarget = target as WeeklyPlan;
+      const allowedStatusTasks: string[] = ["To Do", "In Progress", "Done", "Canceled"];
+      if (payload.statusTask && allowedStatusTasks.includes(payload.statusTask)) {
+        kanbanTarget.Status = payload.statusTask;
+        if (payload.statusTask === "Done" && !kanbanTarget.End) {
+          kanbanTarget.End = getTodayStr();
+        }
+      } else if (payload.status === "Disetujui") {
+        kanbanTarget.Status = "Done";
+        if (!kanbanTarget.End) {
+          kanbanTarget.End = getTodayStr();
+        }
+      }
+    } else {
       const dailyTarget = target as DailyActivity;
       // Status Review tidak mengoverride Activities Status secara otomatis.
       // Hanya override jika mentor kirim activitiesStatus yang valid.
@@ -1004,6 +1028,7 @@ export const api = {
       planId?: string;
       targetMingguan?: string;
       mingguKe?: string;
+      ajukanReview?: string | boolean;
     },
   ) => sendRequest({ action: "saveKanban", email, pin, data }),
   saveWeeklyPlan: (email: string, pin: string, data: any) =>
@@ -1047,6 +1072,7 @@ export const api = {
       catatan: string;
       activitiesStatus?: string;
       targetStatus?: string;
+      statusTask?: "To Do" | "In Progress" | "Done" | "Canceled";
     },
   ) => sendRequest({ action: "reviewItem", email, pin, data }),
   deleteItem: (

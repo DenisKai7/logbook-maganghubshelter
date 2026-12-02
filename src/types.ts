@@ -30,6 +30,10 @@ export type KanbanStatus = typeof KANBAN_STATUS_OPTIONS[number];
 export const KANBAN_REVIEW_OPTIONS = ['Ditugaskan', 'Menunggu', 'Disetujui', 'Revisi', 'Ditolak'] as const;
 export type KanbanReview = typeof KANBAN_REVIEW_OPTIONS[number];
 
+// ponytail: status tugas yang dapat diubah oleh peserta magang.
+export const KANBAN_PARTICIPANT_STATUS_OPTIONS = ['To Do', 'In Progress'] as const;
+export type KanbanParticipantStatus = typeof KANBAN_PARTICIPANT_STATUS_OPTIONS[number];
+
 export const DAILY_REVIEW_OPTIONS = ['Menunggu', 'Disetujui', 'Revisi', 'Ditolak'] as const;
 export type DailyReview = typeof DAILY_REVIEW_OPTIONS[number];
 
@@ -68,6 +72,10 @@ export interface KanbanItem {
   User_ID?: string;
   Mentor_ID?: string;
   _rowIndex?: number;
+
+  // ponytail: fitur Ajukan Review per task kanban. Peserta centang saat ingin mentor meninjau.
+  Ajukan_Review?: string;
+  ajukanReview?: boolean | string;
 
   // Backward compatibility fields with WeeklyPlan
   Plan_ID?: string;
@@ -133,6 +141,12 @@ export function getKanbanReview(k: KanbanItem): KanbanReview {
   const r = (k.Review || (KANBAN_REVIEW_OPTIONS.includes(k.Status as any) ? k.Status : '') || 'Menunggu') as KanbanReview;
   if (KANBAN_REVIEW_OPTIONS.includes(r)) return r;
   return 'Menunggu';
+}
+
+export function getKanbanAjukanReview(k: KanbanItem): boolean {
+  const raw = k.Ajukan_Review ?? k.ajukanReview ?? '';
+  const str = String(raw).trim().toLowerCase();
+  return str === 'true' || str === 'yes' || str === 'ya' || str === '1' || str === '✓';
 }
 
 export function getKanbanNotes(k: KanbanItem): string {

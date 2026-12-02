@@ -76,6 +76,7 @@ function setupDatabase() {
         "Notes",
         "User_ID",
         "Mentor_ID",
+        "Ajukan_Review",
       ],
     },
     {
@@ -174,6 +175,7 @@ function ensureKanbanHeaders_(sheet) {
     "Notes",
     "User_ID",
     "Mentor_ID",
+    "Ajukan_Review",
   ];
   const lastCol = sheet.getLastColumn();
   if (lastCol < required.length) {
@@ -567,6 +569,14 @@ function handleSaveKanban(user, payload) {
     payload.notes || payload.note || "",
   ).trim();
 
+  const ajukanReviewVal =
+    payload.ajukanReview !== undefined
+      ? String(payload.ajukanReview).trim().toLowerCase() === "true" ||
+        String(payload.ajukanReview).trim() === "1" ||
+        String(payload.ajukanReview).trim().toLowerCase() === "ya" ||
+        String(payload.ajukanReview).trim().toLowerCase() === "yes"
+      : false;
+
   const userIdVal = String(payload.userId || user.userId || "").trim();
   const mentorIdVal = String(
     payload.mentorId ||
@@ -610,9 +620,9 @@ function handleSaveKanban(user, payload) {
         var aPesertaName = String(assignee.nama || "").trim();
         var newRowM = getLastDataRow(sheetM) + 1;
         // Kolom: A=No, B=Task, C=Peserta, D=User, E=Priority, F=Status, G=Due Date,
-        //        H=Start Date, I=End Date, J=Evidence, K=Review, L=Notes, M=User_ID, N=Mentor_ID
+        //        H=Start Date, I=End Date, J=Evidence, K=Review, L=Notes, M=User_ID, N=Mentor_ID, O=Ajukan_Review
         sheetM
-          .getRange(newRowM, 1, 1, 14)
+          .getRange(newRowM, 1, 1, 15)
           .setValues([
             [
               nextNoM,
@@ -629,6 +639,7 @@ function handleSaveKanban(user, payload) {
               notesVal,
               aUserId,
               String(user.userId || "").trim(),
+              ajukanReviewVal ? "true" : "false",
             ],
           ]);
         ensureKanbanRowDropdown_(sheetM, newRowM);
@@ -728,7 +739,7 @@ function handleSaveKanban(user, payload) {
       const finalNotesVal = user.role === "Peserta" ? existingNotes : notesVal;
 
       sheet
-        .getRange(targetRow, 1, 1, 14)
+        .getRange(targetRow, 1, 1, 15)
         .setValues([
           [
             existingNo,
@@ -745,6 +756,7 @@ function handleSaveKanban(user, payload) {
             finalNotesVal,
             userIdVal || existingUserId,
             mentorIdVal || existingMentorId,
+            ajukanReviewVal ? "true" : "false",
           ],
         ]);
       ensureKanbanRowDropdown_(sheet, targetRow);
@@ -771,7 +783,7 @@ function handleSaveKanban(user, payload) {
 
     const newRow = lastRow + 1;
     sheet
-      .getRange(newRow, 1, 1, 14)
+      .getRange(newRow, 1, 1, 15)
       .setValues([
         [
           nextNo,
@@ -788,6 +800,7 @@ function handleSaveKanban(user, payload) {
           notesVal,
           userIdVal,
           mentorIdVal,
+          ajukanReviewVal ? "true" : "false",
         ],
       ]);
     ensureKanbanRowDropdown_(sheet, newRow);
@@ -1144,6 +1157,26 @@ function handleReviewItem(user, payload) {
           }
           ensureKanbanRowDropdown_(sheet, rowNum);
           sheet.getRange(rowNum, 11).setValue(payload.status);
+
+          // Status tugas kanban (Done/Cancelled) hanya bisa ditentukan mentor.
+          // Jika review Disetujui, otomatis status tugas menjadi Done.
+          var statusTaskVal = payload.statusTask || "";
+          if (statusTaskVal && KANBAN_STATUS_OPTIONS.includes(statusTaskVal)) {
+            sheet.getRange(rowNum, 6).setValue(statusTaskVal);
+            if (statusTaskVal === "Done") {
+              var currentEnd = String(sheet.getRange(rowNum, 9).getValue() || "").trim();
+              if (!currentEnd) {
+                sheet.getRange(rowNum, 9).setValue(getTodayStr());
+              }
+            }
+          } else if (payload.status === "Disetujui") {
+            sheet.getRange(rowNum, 6).setValue("Done");
+            var currentEndAuto = String(sheet.getRange(rowNum, 9).getValue() || "").trim();
+            if (!currentEndAuto) {
+              sheet.getRange(rowNum, 9).setValue(getTodayStr());
+            }
+          }
+
           // Catatan review mentor masuk ke kolom Notes (L)
           if (payload.catatan) {
             sheet.getRange(rowNum, 12).setValue(String(payload.catatan).trim());

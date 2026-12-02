@@ -18,6 +18,7 @@ import {
   getKanbanReview,
   getKanbanNotes,
   getKanbanEvidence,
+  getKanbanAjukanReview,
   KanbanStatus,
   KanbanPriority,
   KanbanReview
@@ -214,6 +215,7 @@ export const KanbanBoard: React.FC<Props> = ({
                   const review = getKanbanReview(item);
                   const notes = getKanbanNotes(item);
                   const evidence = getKanbanEvidence(item);
+                  const ajukanReview = getKanbanAjukanReview(item);
                   const isLocked = review === 'Disetujui' || review === 'Ditolak';
 
                   return (
@@ -288,12 +290,21 @@ export const KanbanBoard: React.FC<Props> = ({
                       <td className="py-2.5 px-3 text-center border-r border-[#cfe6ce] dark:border-[#2d2d2d] whitespace-nowrap">
                         {mentorMode ? (
                           <button
-                            onClick={() => onReviewWithNote && onReviewWithNote(item)}
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold rounded px-2 py-0.5 border border-slate-200 dark:border-[#383838] bg-white/70 dark:bg-[#1e1e1e] text-slate-700 dark:text-[#cccccc] hover:bg-slate-50 dark:hover:bg-[#252526] focus:outline-none cursor-pointer"
-                            title="Klik untuk update status review & catatan"
+                            onClick={() => {
+                              if (ajukanReview) {
+                                onReviewWithNote && onReviewWithNote(item);
+                              }
+                            }}
+                            disabled={!ajukanReview}
+                            className={`inline-flex items-center gap-1 text-[10px] font-semibold rounded px-2 py-0.5 border border-slate-200 dark:border-[#383838] focus:outline-none ${
+                              ajukanReview
+                                ? 'bg-white/70 dark:bg-[#1e1e1e] text-slate-700 dark:text-[#cccccc] hover:bg-slate-50 dark:hover:bg-[#252526] cursor-pointer'
+                                : 'bg-slate-100 dark:bg-[#2d2d2d] text-slate-400 dark:text-[#858585] cursor-not-allowed'
+                            }`}
+                            title={ajukanReview ? 'Klik untuk update status review & catatan' : 'Peserta belum mengajukan review. Task terkunci sementara.'}
                           >
                             <StatusBadge status={review} size="sm" />
-                            <MessageSquare className="w-3 h-3 text-slate-400 dark:text-[#858585]" />
+                            <MessageSquare className={`w-3 h-3 ${ajukanReview ? 'text-slate-400 dark:text-[#858585]' : 'text-slate-300 dark:text-[#666666]'}`} />
                           </button>
                         ) : (
                           <StatusBadge status={review} size="sm" />
@@ -341,6 +352,11 @@ export const KanbanBoard: React.FC<Props> = ({
                               </button>
                             )}
                           </div>
+                          {mentorMode && !ajukanReview && (
+                            <div className="mt-1 text-[10px] text-slate-400 dark:text-[#858585] italic">
+                              belum diajukan review
+                            </div>
+                          )}
                         </td>
                       )}
                     </tr>

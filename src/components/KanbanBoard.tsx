@@ -19,6 +19,7 @@ import {
   getKanbanNotes,
   getKanbanEvidence,
   getKanbanAjukanReview,
+  getKanbanHistory,
   KanbanStatus,
   KanbanPriority,
   KanbanReview
@@ -216,6 +217,7 @@ export const KanbanBoard: React.FC<Props> = ({
                   const notes = getKanbanNotes(item);
                   const evidence = getKanbanEvidence(item);
                   const ajukanReview = getKanbanAjukanReview(item);
+                  const history = getKanbanHistory(item);
                   const isLocked = review === 'Disetujui' || review === 'Ditolak';
 
                   return (
@@ -248,8 +250,9 @@ export const KanbanBoard: React.FC<Props> = ({
                         {onStatusChange ? (
                           <select
                             value={status}
+                            disabled={isLocked}
                             onChange={(e) => onStatusChange(item, e.target.value as KanbanStatus)}
-                            className="text-[11px] font-semibold rounded px-1.5 py-0.5 border border-slate-200 dark:border-[#383838] bg-white/70 dark:bg-[#1e1e1e] text-slate-700 dark:text-[#cccccc] focus:outline-none cursor-pointer"
+                            className="text-[11px] font-semibold rounded px-1.5 py-0.5 border border-slate-200 dark:border-[#383838] bg-white/70 dark:bg-[#1e1e1e] text-slate-700 dark:text-[#cccccc] focus:outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                           >
                             {KANBAN_STATUS_OPTIONS.map((opt) => (
                               <option key={opt} value={opt}>
@@ -355,6 +358,38 @@ export const KanbanBoard: React.FC<Props> = ({
                           {mentorMode && !ajukanReview && (
                             <div className="mt-1 text-[10px] text-slate-400 dark:text-[#858585] italic">
                               belum diajukan review
+                            </div>
+                          )}
+                          {mentorMode && history.length > 0 && (
+                            <div className="mt-2 text-left">
+                              <span className="text-[10px] font-semibold text-slate-500 dark:text-[#858585] uppercase tracking-wider">
+                                Riwayat
+                              </span>
+                              <ul className="mt-1 space-y-1">
+                                {history.slice(-3).map((h: { timestamp: string; review: string; statusTask: string; actor: string }, hIdx: number) => (
+                                  <li
+                                    key={hIdx}
+                                    className="text-[10px] text-slate-600 dark:text-[#cccccc] bg-slate-50 dark:bg-[#1e1e1e] rounded px-2 py-1 border border-slate-200 dark:border-[#383838]"
+                                  >
+                                    <span className="font-mono text-[9px] text-slate-400 dark:text-[#858585]">
+                                      {new Date(h.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                    <span className="mx-1">•</span>
+                                    <span className="font-semibold">{h.statusTask}</span>
+                                    <span className="mx-1">→</span>
+                                    <span className={
+                                      h.review === 'Disetujui'
+                                        ? 'text-emerald-700 dark:text-[#4ec9b0]'
+                                        : h.review === 'Ditolak'
+                                        ? 'text-rose-700 dark:text-[#f48771]'
+                                        : 'text-amber-700 dark:text-[#dcdcaa]'
+                                    }>
+                                      {h.review}
+                                    </span>
+                                    <span className="ml-1 text-slate-400 dark:text-[#858585]">({h.actor})</span>
+                                  </li>
+                                ))}
+                              </ul>
                             </div>
                           )}
                         </td>

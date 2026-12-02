@@ -34,6 +34,14 @@ export type KanbanReview = typeof KANBAN_REVIEW_OPTIONS[number];
 export const KANBAN_PARTICIPANT_STATUS_OPTIONS = ['To Do', 'In Progress'] as const;
 export type KanbanParticipantStatus = typeof KANBAN_PARTICIPANT_STATUS_OPTIONS[number];
 
+export interface KanbanHistoryEntry {
+  timestamp: string;
+  review: KanbanReview | string;
+  statusTask: KanbanStatus | string;
+  note: string;
+  actor: 'Peserta' | 'Mentor' | string;
+}
+
 export const DAILY_REVIEW_OPTIONS = ['Menunggu', 'Disetujui', 'Revisi', 'Ditolak'] as const;
 export type DailyReview = typeof DAILY_REVIEW_OPTIONS[number];
 
@@ -76,6 +84,10 @@ export interface KanbanItem {
   // ponytail: fitur Ajukan Review per task kanban. Peserta centang saat ingin mentor meninjau.
   Ajukan_Review?: string;
   ajukanReview?: boolean | string;
+
+  // ponytail: riwayat perubahan status kanban (JSON string) untuk dashboard mentor
+  History?: string;
+  history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
 
   // Backward compatibility fields with WeeklyPlan
   Plan_ID?: string;
@@ -147,6 +159,18 @@ export function getKanbanAjukanReview(k: KanbanItem): boolean {
   const raw = k.Ajukan_Review ?? k.ajukanReview ?? '';
   const str = String(raw).trim().toLowerCase();
   return str === 'true' || str === 'yes' || str === 'ya' || str === '1' || str === '✓';
+}
+
+export function getKanbanHistory(k: KanbanItem): Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }> {
+  if (k.history && Array.isArray(k.history)) return k.history;
+  try {
+    const raw = k.History || '';
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // ignore parse errors
+  }
+  return [];
 }
 
 export function getKanbanNotes(k: KanbanItem): string {

@@ -646,6 +646,9 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
         // Jika peserta magang mengupdate kanban, reset Review ke Menunggu
         target.Review = user.role === "Peserta" ? "Menunggu" : reviewVal;
         target.Ajukan_Review = ajukanReviewVal ? "true" : "false";
+        if (payload.history && Array.isArray(payload.history)) {
+          target.History = JSON.stringify(payload.history);
+        }
         saveMockDB(db);
         return { status: "success", message: "Kanban berhasil diperbarui." };
       }
@@ -673,6 +676,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
       User_ID: user.userId,
       Mentor_ID: user.mentorId || "",
       Ajukan_Review: ajukanReviewVal ? "true" : "false",
+      History: payload.history ? JSON.stringify(payload.history) : "",
 
       // Compatibility
       Plan_ID: "WP-" + String(nextNo).padStart(3, "0"),
@@ -851,16 +855,25 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
     if (payload.type === "weekly") {
       const kanbanTarget = target as WeeklyPlan;
       const allowedStatusTasks: string[] = ["To Do", "In Progress", "Done", "Canceled"];
-      if (payload.statusTask && allowedStatusTasks.includes(payload.statusTask)) {
-        kanbanTarget.Status = payload.statusTask;
-        if (payload.statusTask === "Done" && !kanbanTarget.End) {
-          kanbanTarget.End = getTodayStr();
-        }
+      const currentStatus = String(kanbanTarget.Status || "To Do").trim();
+      let nextStatus = currentStatus;
+
+      if (payload.status === "Ditolak") {
+        nextStatus = "Canceled";
       } else if (payload.status === "Disetujui") {
-        kanbanTarget.Status = "Done";
-        if (!kanbanTarget.End) {
-          kanbanTarget.End = getTodayStr();
-        }
+        nextStatus = currentStatus === "To Do" ? "In Progress" : "Done";
+      } else if (payload.statusTask && allowedStatusTasks.includes(payload.statusTask)) {
+        nextStatus = payload.statusTask;
+      }
+
+      kanbanTarget.Status = nextStatus;
+      if (nextStatus === "Done" && !kanbanTarget.End) {
+        kanbanTarget.End = getTodayStr();
+      }
+
+      // Simpan riwayat perubahan
+      if (payload.history && Array.isArray(payload.history)) {
+        kanbanTarget.History = JSON.stringify(payload.history);
       }
     } else {
       const dailyTarget = target as DailyActivity;
@@ -1029,6 +1042,7 @@ export const api = {
       targetMingguan?: string;
       mingguKe?: string;
       ajukanReview?: string | boolean;
+      history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
     },
   ) => sendRequest({ action: "saveKanban", email, pin, data }),
   saveWeeklyPlan: (email: string, pin: string, data: any) =>

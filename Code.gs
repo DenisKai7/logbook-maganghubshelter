@@ -738,6 +738,23 @@ function handleSaveKanban(user, payload) {
       // Notes hanya boleh diubah oleh mentor/HR; peserta tidak menimpa notes mentor.
       const finalNotesVal = user.role === "Peserta" ? existingNotes : notesVal;
 
+      // Riwayat perubahan peserta (update evidence / ajukan ulang)
+      var historyList = [];
+      try {
+        var existingHistoryRaw = sheet.getLastColumn() >= 15
+          ? String(sheet.getRange(targetRow, 15).getValue() || "")
+          : "";
+        if (existingHistoryRaw) historyList = JSON.parse(existingHistoryRaw);
+      } catch (e) {}
+      if (!Array.isArray(historyList)) historyList = [];
+      historyList.push({
+        timestamp: new Date().toISOString(),
+        review: finalReviewVal,
+        statusTask: statusVal,
+        note: "Peserta mengajukan ulang review dengan evidence: " + evidenceVal,
+        actor: "Peserta"
+      });
+
       sheet
         .getRange(targetRow, 1, 1, 15)
         .setValues([
@@ -759,6 +776,7 @@ function handleSaveKanban(user, payload) {
             ajukanReviewVal ? "true" : "false",
           ],
         ]);
+      sheet.getRange(targetRow, 15).setValue(JSON.stringify(historyList));
       ensureKanbanRowDropdown_(sheet, targetRow);
 
       return jsonResponse({
@@ -1159,20 +1177,25 @@ function handleReviewItem(user, payload) {
           sheet.getRange(rowNum, 11).setValue(payload.status);
 
           // Status tugas kanban (Done/Cancelled) hanya bisa ditentukan mentor.
-          // Jika review Disetujui, otomatis status tugas menjadi Done.
+          // Jika review Disetujui saat To Do -> In Progress.
+          // Jika review Disetujui saat selain To Do -> Done.
+          // Jika review Ditolak -> Canceled.
+          var currentStatus = String(sheet.getRange(rowNum, 6).getValue() || "To Do").trim();
           var statusTaskVal = payload.statusTask || "";
-          if (statusTaskVal && KANBAN_STATUS_OPTIONS.includes(statusTaskVal)) {
-            sheet.getRange(rowNum, 6).setValue(statusTaskVal);
-            if (statusTaskVal === "Done") {
-              var currentEnd = String(sheet.getRange(rowNum, 9).getValue() || "").trim();
-              if (!currentEnd) {
-                sheet.getRange(rowNum, 9).setValue(getTodayStr());
-              }
-            }
+          var nextStatus = currentStatus;
+
+          if (payload.status === "Ditolak") {
+            nextStatus = "Canceled";
           } else if (payload.status === "Disetujui") {
-            sheet.getRange(rowNum, 6).setValue("Done");
-            var currentEndAuto = String(sheet.getRange(rowNum, 9).getValue() || "").trim();
-            if (!currentEndAuto) {
+            nextStatus = currentStatus === "To Do" ? "In Progress" : "Done";
+          } else if (statusTaskVal && KANBAN_STATUS_OPTIONS.includes(statusTaskVal)) {
+            nextStatus = statusTaskVal;
+          }
+
+          sheet.getRange(rowNum, 6).setValue(nextStatus);
+          if (nextStatus === "Done") {
+            var currentEnd = String(sheet.getRange(rowNum, 9).getValue() || "").trim();
+            if (!currentEnd) {
               sheet.getRange(rowNum, 9).setValue(getTodayStr());
             }
           }
@@ -1181,6 +1204,28 @@ function handleReviewItem(user, payload) {
           if (payload.catatan) {
             sheet.getRange(rowNum, 12).setValue(String(payload.catatan).trim());
           }
+
+          // Riwayat perubahan disimpan di kolom O (History)
+          var existingHistory = "";
+          try {
+            var rawHistory = sheet.getLastColumn() >= 15
+              ? String(sheet.getRange(rowNum, 15).getValue() || "")
+              : "";
+            if (rawHistory) existingHistory = rawHistory;
+          } catch (e) {}
+          var historyList = [];
+          if (existingHistory) {
+            try { historyList = JSON.parse(existingHistory); } catch (e) {}
+          }
+          if (!Array.isArray(historyList)) historyList = [];
+          historyList.push({
+            timestamp: new Date().toISOString(),
+            review: payload.status,
+            statusTask: nextStatus,
+            note: String(payload.catatan || "").trim(),
+            actor: "Mentor"
+          });
+          sheet.getRange(rowNum, 15).setValue(JSON.stringify(historyList));
         } else {
           // Daily: Status Review di kolom 15, Mentor_ID di kolom 14
           var dailyMentorId =

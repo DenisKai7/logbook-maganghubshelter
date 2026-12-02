@@ -24,6 +24,7 @@ import {
   getKanbanNotes,
   getKanbanEvidence,
   getKanbanAjukanReview,
+  getKanbanHistory,
   getDailyDate,
   getDailyStart,
   getDailyEnd,
@@ -572,11 +573,30 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
         ? String(kanbanTarget.Plan_ID || kanbanTarget.No)
         : dailyTarget.Log_ID || String(dailyTarget.No);
 
-      // ponytail: jika review Disetujui pada kanban, otomatis status tugas menjadi Done
+      // ponytail: aturan transisi status kanban berdasarkan review mentor
+      // - Ditolak -> Canceled
+      // - Disetujui saat To Do -> In Progress (peserta kerjakan & ajukan ulang)
+      // - Disetujui saat bukan To Do -> Done
       let finalKanbanStatus: KanbanStatus | undefined = undefined;
       if (isKanban) {
-        finalKanbanStatus = reviewNoteStatus === 'Disetujui' ? 'Done' : reviewKanbanStatus;
+        const currentStatus = getKanbanStatus(kanbanTarget);
+        if (reviewNoteStatus === 'Ditolak') {
+          finalKanbanStatus = 'Canceled';
+        } else if (reviewNoteStatus === 'Disetujui') {
+          finalKanbanStatus = currentStatus === 'To Do' ? 'In Progress' : 'Done';
+        } else {
+          finalKanbanStatus = reviewKanbanStatus;
+        }
       }
+
+      const historyEntry = {
+        timestamp: new Date().toISOString(),
+        review: reviewNoteStatus,
+        statusTask: finalKanbanStatus || getKanbanStatus(kanbanTarget),
+        note: reviewNoteText.trim(),
+        actor: 'Mentor',
+      };
+      const updatedHistory = [...getKanbanHistory(kanbanTarget), historyEntry];
 
       const res = await api.reviewItem(user.email, pin, {
         id,
@@ -584,9 +604,10 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
         status: reviewNoteStatus,
         catatan: reviewNoteText.trim(),
         ...(isKanban && finalKanbanStatus ? { statusTask: finalKanbanStatus } : {}),
+        ...(isKanban ? { history: updatedHistory } : {}),
       });
 
-      // Sinkronkan perubahan status kanban ke sheet jika mentor memilih Done/Cancelled manual
+      // Sinkronkan perubahan status kanban ke sheet
       if (isKanban && res.status === 'success' && finalKanbanStatus) {
         await api.saveKanban(user.email, pin, {
           no: kanbanTarget.No || kanbanTarget.Plan_ID,
@@ -604,6 +625,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
           evidence: getKanbanEvidence(kanbanTarget),
           review: reviewNoteStatus,
           ajukanReview: getKanbanAjukanReview(kanbanTarget) ? 'true' : 'false',
+          history: updatedHistory,
           targetMingguan: getKanbanTask(kanbanTarget),
           mingguKe: getKanbanDueDate(kanbanTarget),
         });
@@ -1697,13 +1719,15 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                   Status Tugas
                   {reviewNoteStatus === 'Disetujui' && (
                     <span className="ml-1.5 text-[10px] font-normal text-emerald-700 dark:text-[#4ec9b0]">
-                      (otomatis Done karena Disetujui)
+                      (otomatis {getKanbanStatus(reviewNoteTarget as KanbanItem) === 'To Do' ? 'In Progress' : 'Done'} karena Disetujui)
                     </span>
                   )}
                 </label>
                 <select
-                  value={reviewNoteStatus === 'Disetujui' ? 'Done' : reviewKanbanStatus}
-                  disabled={reviewNoteStatus === 'Disetujui'}
+                  value={reviewNoteStatus === 'Disetujui'
+                    ? (getKanbanStatus(reviewNoteTarget as KanbanItem) === 'To Do' ? 'In Progress' : 'Done')
+                    : reviewKanbanStatus}
+                  disabled={reviewNoteStatus === 'Disetujui' || reviewNoteStatus === 'Ditolak'}
                   onChange={e => setReviewKanbanStatus(e.target.value as KanbanStatus)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white disabled:opacity-60"
                 >

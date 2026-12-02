@@ -92,6 +92,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
   // Kanban Modal state
   const [kanbanModalOpen, setKanbanModalOpen] = useState(false);
   const [editingKanban, setEditingKanban] = useState<KanbanItem | null>(null);
+  const [kanbanLockedMode, setKanbanLockedMode] = useState(false);
   const [kanbanForm, setKanbanForm] = useState({
     task: '',
     priority: 'Medium' as KanbanPriority,
@@ -298,6 +299,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
   // Kanban Handlers
   const openNewKanban = () => {
     setEditingKanban(null);
+    setKanbanLockedMode(false);
     setKanbanForm({
       task: '',
       priority: 'Medium',
@@ -314,11 +316,14 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
 
   const openEditKanban = (item: KanbanItem) => {
     const review = getKanbanReview(item);
-    if (review === 'Disetujui' || review === 'Ditolak') {
-      alert('Task yang sudah disetujui atau ditolak tidak dapat diedit.');
+    if (review === 'Ditolak') {
+      alert('Task yang ditolak tidak dapat diedit.');
       return;
     }
     setEditingKanban(item);
+    // ponytail: jika sudah disetujui, peserta hanya boleh ubah evidence & ajukan ulang review
+    const isReviewed = review === 'Disetujui';
+    setKanbanLockedMode(isReviewed);
     setKanbanForm({
       task: getKanbanTask(item),
       priority: getKanbanPriority(item),
@@ -327,7 +332,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
       start: getKanbanStartDate(item) !== '-' ? getKanbanStartDate(item) : '',
       end: getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : '',
       evidence: getKanbanEvidence(item),
-      ajukanReview: getKanbanAjukanReview(item),
+      ajukanReview: isReviewed ? true : getKanbanAjukanReview(item),
     });
     setKanbanError('');
     setKanbanModalOpen(true);
@@ -337,6 +342,11 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
     const review = getKanbanReview(item);
     if (review === 'Disetujui' || review === 'Ditolak') {
       alert('Task yang sudah disetujui atau ditolak tidak dapat diubah statusnya.');
+      return;
+    }
+    const currentStatus = getKanbanStatus(item);
+    if (currentStatus === 'In Progress' && newStatus === 'To Do') {
+      alert('Anda tidak dapat mengubah status kembali ke To Do setelah task telah disetujui mentor dan berstatus In Progress.');
       return;
     }
     if (!KANBAN_PARTICIPANT_STATUS_OPTIONS.includes(newStatus as any)) {
@@ -383,32 +393,35 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
 
     if (editingKanban) {
       const review = getKanbanReview(editingKanban);
-      if (review === 'Disetujui' || review === 'Ditolak') {
-        setKanbanError('Task yang sudah disetujui atau ditolak tidak dapat diedit.');
+      if (review === 'Ditolak') {
+        setKanbanError('Task yang ditolak tidak dapat diedit.');
         return;
       }
     }
+
+    // ponytail: jika task sudah disetujui, peserta hanya boleh ubah evidence & ajukan ulang review
+    const isReviewedApproved = editingKanban && getKanbanReview(editingKanban) === 'Disetujui';
 
     setKanbanLoading(true);
     try {
       const res = await api.saveKanban(user.email, pin, {
         no: editingKanban ? (editingKanban.No || editingKanban.Plan_ID) : undefined,
         id: editingKanban ? String(editingKanban.No || editingKanban.Plan_ID) : undefined,
-        task: kanbanForm.task.trim(),
+        task: isReviewedApproved ? getKanbanTask(editingKanban) : kanbanForm.task.trim(),
         peserta: user.nama,
         user: editingKanban ? getKanbanUser(editingKanban) : user.nama,
         userId: user.userId,
         mentorId: user.mentorId,
-        priority: kanbanForm.priority,
-        status: kanbanForm.status,
-        dueDate: kanbanForm.dueDate,
-        start: kanbanForm.start,
-        end: kanbanForm.end,
+        priority: isReviewedApproved ? getKanbanPriority(editingKanban) : kanbanForm.priority,
+        status: isReviewedApproved ? getKanbanStatus(editingKanban) : kanbanForm.status,
+        dueDate: isReviewedApproved ? getKanbanDueDate(editingKanban) : kanbanForm.dueDate,
+        start: isReviewedApproved ? getKanbanStartDate(editingKanban) : kanbanForm.start,
+        end: isReviewedApproved ? getKanbanEndDate(editingKanban) : kanbanForm.end,
         evidence: kanbanForm.evidence.trim(),
-        review: editingKanban ? getKanbanReview(editingKanban) : 'Menunggu',
+        review: isReviewedApproved ? 'Menunggu' : (editingKanban ? getKanbanReview(editingKanban) : 'Menunggu'),
         ajukanReview: kanbanForm.ajukanReview ? 'true' : 'false',
-        targetMingguan: kanbanForm.task.trim(),
-        mingguKe: kanbanForm.dueDate,
+        targetMingguan: isReviewedApproved ? getKanbanTask(editingKanban) : kanbanForm.task.trim(),
+        mingguKe: isReviewedApproved ? getKanbanDueDate(editingKanban) : kanbanForm.dueDate,
       });
 
       if (res.status === 'success') {
@@ -959,6 +972,15 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
             </div>
           )}
 
+          {kanbanLockedMode && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-[#342c15] border border-amber-200 dark:border-[#5a4d22] text-xs text-amber-900 dark:text-[#dcdcaa]">
+              <strong>Mode Pengajuan Ulang Review</strong>
+              <p className="mt-0.5">
+                Task sudah disetujui mentor. Anda hanya dapat mengubah <strong>Evidence</strong> dan mengajukan ulang review. Field lain terkunci.
+              </p>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-[#d4d4d4] mb-1">
               Task <span className="text-rose-500">*</span>
@@ -966,10 +988,11 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
             <textarea
               required
               rows={3}
+              disabled={kanbanLockedMode}
               placeholder="Contoh: Menyelesaikan arsitektur dashboard peserta dan integrasi API login."
               value={kanbanForm.task}
               onChange={e => setKanbanForm({ ...kanbanForm, task: e.target.value })}
-              className="w-full p-3 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/30 dark:bg-[#1e1e1e] text-slate-900 dark:text-white leading-relaxed"
+              className="w-full p-3 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/30 dark:bg-[#1e1e1e] text-slate-900 dark:text-white leading-relaxed disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-[#2d2d2d]"
             />
           </div>
 
@@ -980,8 +1003,9 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
               </label>
               <select
                 value={kanbanForm.priority}
+                disabled={kanbanLockedMode}
                 onChange={e => setKanbanForm({ ...kanbanForm, priority: e.target.value as KanbanPriority })}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white font-semibold"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white font-semibold disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-[#2d2d2d]"
               >
                 {KANBAN_PRIORITY_OPTIONS.map(opt => (
                   <option key={opt} value={opt}>
@@ -997,11 +1021,12 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
               </label>
               <select
                 value={kanbanForm.status}
+                disabled={kanbanLockedMode}
                 onChange={e => {
                   const newStatus = e.target.value as KanbanStatus;
                   setKanbanForm({ ...kanbanForm, status: newStatus });
                 }}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white font-semibold"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white font-semibold disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-[#2d2d2d]"
               >
                 {KANBAN_PARTICIPANT_STATUS_OPTIONS.map(opt => (
                   <option key={opt} value={opt}>
@@ -1015,7 +1040,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
             </div>
           </div>
 
-          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/50 dark:bg-[#342c15]/40 border border-amber-200/60 dark:border-[#5a4d22]/60">
+          <div className={`flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/50 dark:bg-[#342c15]/40 border border-amber-200/60 dark:border-[#5a4d22]/60 ${kanbanLockedMode ? '' : ''}`}>
             <input
               id="ajukanReview"
               type="checkbox"
@@ -1028,7 +1053,9 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
                 Ajukan Review
               </label>
               <p className="text-[11px] text-slate-500 dark:text-[#858585] mt-0.5">
-                Centang agar mentor dapat melakukan review dan memberi catatan pada task ini.
+                {kanbanLockedMode
+                  ? 'Centang untuk mengajukan ulang review setelah menyelesaikan tugas dan melampirkan evidence.'
+                  : 'Centang agar mentor dapat melakukan review dan memberi catatan pada task ini.'}
               </p>
             </div>
           </div>
@@ -1040,9 +1067,10 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
               </label>
               <input
                 type="date"
+                disabled={kanbanLockedMode}
                 value={kanbanForm.dueDate.includes('-') && kanbanForm.dueDate.length === 10 ? kanbanForm.dueDate : ''}
                 onChange={e => setKanbanForm({ ...kanbanForm, dueDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-[#2d2d2d]"
               />
             </div>
 
@@ -1052,9 +1080,10 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
               </label>
               <input
                 type="date"
+                disabled={kanbanLockedMode}
                 value={kanbanForm.start.includes('-') && kanbanForm.start.length === 10 ? kanbanForm.start : ''}
                 onChange={e => setKanbanForm({ ...kanbanForm, start: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-[#2d2d2d]"
               />
             </div>
 
@@ -1064,9 +1093,10 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
               </label>
               <input
                 type="date"
+                disabled={kanbanLockedMode}
                 value={kanbanForm.end.includes('-') && kanbanForm.end.length === 10 ? kanbanForm.end : ''}
                 onChange={e => setKanbanForm({ ...kanbanForm, end: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-[#2d2d2d]"
               />
             </div>
           </div>
@@ -1074,10 +1104,12 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-[#d4d4d4] mb-1">
               Evidence <span className="text-slate-400 dark:text-[#858585] font-normal">(tautan bukti / hasil)</span>
+              {kanbanLockedMode && <span className="text-rose-500 ml-1">*</span>}
             </label>
             <input
               type="text"
-              placeholder="https://drive.google.com/... atau link dokumen"
+              required={kanbanLockedMode}
+              placeholder={kanbanLockedMode ? 'Wajib diisi: link laporan / hasil pengerjaan tugas' : 'https://drive.google.com/... atau link dokumen'}
               value={kanbanForm.evidence}
               onChange={e => setKanbanForm({ ...kanbanForm, evidence: e.target.value })}
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-slate-50/50 dark:bg-[#1e1e1e] text-slate-900 dark:text-white font-mono"

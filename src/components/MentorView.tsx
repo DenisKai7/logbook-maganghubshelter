@@ -628,6 +628,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
           end: finalKanbanStatus === 'Done' ? getTodayStr() : (getKanbanEndDate(kanbanTarget) !== '-' ? getKanbanEndDate(kanbanTarget) : ''),
           evidence: getKanbanEvidence(kanbanTarget),
           review: reviewNoteStatus,
+          notes: reviewNoteText.trim(),
           // Reset Ajukan_Review setelah mentor review, kecuali Revisi (peserta akan ajukan ulang)
           ajukanReview: reviewNoteStatus === 'Revisi' ? 'true' : 'false',
           history: updatedHistory,

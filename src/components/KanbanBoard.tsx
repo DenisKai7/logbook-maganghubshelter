@@ -187,6 +187,12 @@ export const KanbanBoard: React.FC<Props> = ({
                     <ChevronDown className="w-3 h-3 text-blue-200/70" />
                   </div>
                 </th>
+                <th className="py-2.5 px-3.5 border-r border-blue-900/50 min-w-[200px]">
+                  <div className="flex items-center justify-between gap-1">
+                    <span>History Log</span>
+                    <ChevronDown className="w-3 h-3 text-blue-200/70" />
+                  </div>
+                </th>
                 {(editable || mentorMode) && (
                   <th className="py-2.5 px-3 text-center w-28 whitespace-nowrap">
                     Aksi
@@ -199,7 +205,7 @@ export const KanbanBoard: React.FC<Props> = ({
               {items.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={editable || mentorMode ? 13 : 12}
+                    colSpan={editable || mentorMode ? 14 : 13}
                     className="py-12 text-center text-slate-400 dark:text-[#858585] bg-slate-50/50 dark:bg-[#252526]"
                   >
                     {emptyMessage}
@@ -319,6 +325,42 @@ export const KanbanBoard: React.FC<Props> = ({
                           {notes || <span className="text-slate-400 dark:text-[#666666]">-</span>}
                         </div>
                       </td>
+                      <td className="py-2.5 px-3.5 text-slate-600 dark:text-[#858585] border-r border-[#cfe6ce] dark:border-[#2d2d2d]">
+                        {history.length > 0 ? (
+                          <ul className="space-y-1">
+                            {history.map((h: { timestamp: string; review: string; statusTask: string; actor: string; note?: string }, hIdx: number) => (
+                              <li
+                                key={hIdx}
+                                className="text-[10px] text-slate-600 dark:text-[#cccccc] bg-slate-50 dark:bg-[#1e1e1e] rounded px-2 py-1 border border-slate-200 dark:border-[#383838]"
+                              >
+                                <span className="font-mono text-[9px] text-slate-400 dark:text-[#858585]">
+                                  {new Date(h.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                                <span className="mx-1">•</span>
+                                <span className="font-semibold">{h.statusTask}</span>
+                                <span className="mx-1">→</span>
+                                <span className={
+                                  h.review === 'Disetujui'
+                                    ? 'text-emerald-700 dark:text-[#4ec9b0]'
+                                    : h.review === 'Ditolak'
+                                    ? 'text-rose-700 dark:text-[#f48771]'
+                                    : 'text-amber-700 dark:text-[#dcdcaa]'
+                                }>
+                                  {h.review}
+                                </span>
+                                <span className="ml-1 text-slate-400 dark:text-[#858585]">({h.actor})</span>
+                                {h.note && (
+                                  <div className="mt-0.5 text-slate-500 dark:text-[#858585] italic truncate max-w-[180px]" title={h.note}>
+                                    “{h.note}”
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-slate-400 dark:text-[#666666] text-[11px] italic">-</span>
+                        )}
+                      </td>
                       {(editable || mentorMode) && (
                         <td className="py-2.5 px-2 text-center whitespace-nowrap">
                           <div className="flex items-center justify-center gap-1">
@@ -365,38 +407,6 @@ export const KanbanBoard: React.FC<Props> = ({
                           {mentorMode && !ajukanReview && (
                             <div className="mt-1 text-[10px] text-slate-400 dark:text-[#858585] italic">
                               belum diajukan review
-                            </div>
-                          )}
-                          {mentorMode && history.length > 0 && (
-                            <div className="mt-2 text-left">
-                              <span className="text-[10px] font-semibold text-slate-500 dark:text-[#858585] uppercase tracking-wider">
-                                Riwayat
-                              </span>
-                              <ul className="mt-1 space-y-1">
-                                {history.slice(-3).map((h: { timestamp: string; review: string; statusTask: string; actor: string }, hIdx: number) => (
-                                  <li
-                                    key={hIdx}
-                                    className="text-[10px] text-slate-600 dark:text-[#cccccc] bg-slate-50 dark:bg-[#1e1e1e] rounded px-2 py-1 border border-slate-200 dark:border-[#383838]"
-                                  >
-                                    <span className="font-mono text-[9px] text-slate-400 dark:text-[#858585]">
-                                      {new Date(h.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                                    </span>
-                                    <span className="mx-1">•</span>
-                                    <span className="font-semibold">{h.statusTask}</span>
-                                    <span className="mx-1">→</span>
-                                    <span className={
-                                      h.review === 'Disetujui'
-                                        ? 'text-emerald-700 dark:text-[#4ec9b0]'
-                                        : h.review === 'Ditolak'
-                                        ? 'text-rose-700 dark:text-[#f48771]'
-                                        : 'text-amber-700 dark:text-[#dcdcaa]'
-                                    }>
-                                      {h.review}
-                                    </span>
-                                    <span className="ml-1 text-slate-400 dark:text-[#858585]">({h.actor})</span>
-                                  </li>
-                                ))}
-                              </ul>
                             </div>
                           )}
                         </td>

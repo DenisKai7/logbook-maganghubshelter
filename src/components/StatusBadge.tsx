@@ -11,7 +11,7 @@ export const StatusBadge: React.FC<Props> = ({ status, size = 'md' }) => {
   const clean = String(status || '').trim();
 
   // Activities Status
-  if (clean === 'Done' || clean === 'Disetujui') {
+  if (clean === 'Done') {
     return (
       <span
         className={`inline-flex items-center gap-1.5 font-medium rounded-full transition-colors ${
@@ -20,6 +20,20 @@ export const StatusBadge: React.FC<Props> = ({ status, size = 'md' }) => {
       >
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#4ec9b0]" />
         Done
+      </span>
+    );
+  }
+
+  // Review Status
+  if (clean === 'Disetujui') {
+    return (
+      <span
+        className={`inline-flex items-center gap-1.5 font-medium rounded-full transition-colors ${
+          isSm ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
+        } bg-emerald-100/80 text-emerald-800 border border-emerald-300 dark:bg-[#1b3424] dark:text-[#4ec9b0] dark:border-[#2e6040]`}
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#4ec9b0]" />
+        Disetujui
       </span>
     );
   }

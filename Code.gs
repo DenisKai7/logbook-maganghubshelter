@@ -562,6 +562,14 @@ function handleSaveKanban(user, payload) {
     payload.evidence || payload.outputLink || "",
   ).trim();
 
+  const ajukanReviewVal =
+    payload.ajukanReview !== undefined
+      ? String(payload.ajukanReview).trim().toLowerCase() === "true" ||
+        String(payload.ajukanReview).trim() === "1" ||
+        String(payload.ajukanReview).trim().toLowerCase() === "ya" ||
+        String(payload.ajukanReview).trim().toLowerCase() === "yes"
+      : false;
+
   const rawReview = String(payload.review || payload.catatan || "").trim();
   const reviewVal = KANBAN_REVIEW_OPTIONS.includes(rawReview)
     ? rawReview
@@ -574,14 +582,6 @@ function handleSaveKanban(user, payload) {
     user.role === "Peserta" && ajukanReviewVal ? "Menunggu" : reviewVal;
 
   const notesVal = String(payload.notes || payload.note || "").trim();
-
-  const ajukanReviewVal =
-    payload.ajukanReview !== undefined
-      ? String(payload.ajukanReview).trim().toLowerCase() === "true" ||
-        String(payload.ajukanReview).trim() === "1" ||
-        String(payload.ajukanReview).trim().toLowerCase() === "ya" ||
-        String(payload.ajukanReview).trim().toLowerCase() === "yes"
-      : false;
 
   const userIdVal = String(payload.userId || user.userId || "").trim();
   const mentorIdVal = String(

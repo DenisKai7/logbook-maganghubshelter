@@ -25,7 +25,13 @@ const DAILY_REVIEW_OPTIONS = ["Menunggu", "Disetujui", "Revisi", "Ditolak"];
 const KANBAN_PRIORITY_OPTIONS = ["Low", "Medium", "High", "Urgent"];
 const KANBAN_STATUS_OPTIONS = ["To Do", "In Progress", "Done", "Canceled"];
 // Status review kanban: Ditugaskan = baru dibuat mentor, Menunggu = sudah diupdate peserta menunggu review mentor
-const KANBAN_REVIEW_OPTIONS = ["Ditugaskan", "Menunggu", "Disetujui", "Revisi", "Ditolak"];
+const KANBAN_REVIEW_OPTIONS = [
+  "Ditugaskan",
+  "Menunggu",
+  "Disetujui",
+  "Revisi",
+  "Ditolak",
+];
 
 const DAILY_STATUS_ALL_OPTIONS =
   ACTIVITY_STATUS_OPTIONS.concat(DAILY_REVIEW_OPTIONS);
@@ -77,6 +83,7 @@ function setupDatabase() {
         "User_ID",
         "Mentor_ID",
         "Ajukan_Review",
+        "History",
       ],
     },
     {
@@ -176,6 +183,7 @@ function ensureKanbanHeaders_(sheet) {
     "User_ID",
     "Mentor_ID",
     "Ajukan_Review",
+    "History",
   ];
   const lastCol = sheet.getLastColumn();
   if (lastCol < required.length) {
@@ -529,11 +537,7 @@ function handleSaveKanban(user, payload) {
   const rawAssigner =
     Array.isArray(payload.assigners) && payload.assigners.length > 0
       ? payload.assigners
-      : [
-          String(
-            payload.assigner || payload.user || user.nama || "",
-          ).trim(),
-        ];
+      : [String(payload.assigner || payload.user || user.nama || "").trim()];
   const assignerVal = rawAssigner.filter(Boolean).join(", ");
 
   const rawPriority = String(payload.priority || "Medium").trim();
@@ -558,16 +562,18 @@ function handleSaveKanban(user, payload) {
     payload.evidence || payload.outputLink || "",
   ).trim();
 
-  const rawReview = String(
-    payload.review || payload.catatan || "",
-  ).trim();
+  const rawReview = String(payload.review || payload.catatan || "").trim();
   const reviewVal = KANBAN_REVIEW_OPTIONS.includes(rawReview)
     ? rawReview
-    : (user.role === "Mentor" ? "Ditugaskan" : "Menunggu");
+    : user.role === "Mentor"
+      ? "Ditugaskan"
+      : "Menunggu";
 
-  const notesVal = String(
-    payload.notes || payload.note || "",
-  ).trim();
+  // ponytail: saat peserta mengajukan review (ajukanReview=true) maka review jadi Menunggu
+  const finalReviewVal =
+    user.role === "Peserta" && ajukanReviewVal ? "Menunggu" : reviewVal;
+
+  const notesVal = String(payload.notes || payload.note || "").trim();
 
   const ajukanReviewVal =
     payload.ajukanReview !== undefined
@@ -620,9 +626,9 @@ function handleSaveKanban(user, payload) {
         var aPesertaName = String(assignee.nama || "").trim();
         var newRowM = getLastDataRow(sheetM) + 1;
         // Kolom: A=No, B=Task, C=Peserta, D=User, E=Priority, F=Status, G=Due Date,
-        //        H=Start Date, I=End Date, J=Evidence, K=Review, L=Notes, M=User_ID, N=Mentor_ID, O=Ajukan_Review
+        //        H=Start Date, I=End Date, J=Evidence, K=Review, L=Notes, M=User_ID, N=Mentor_ID, O=Ajukan_Review, P=History
         sheetM
-          .getRange(newRowM, 1, 1, 15)
+          .getRange(newRowM, 1, 1, 16)
           .setValues([
             [
               nextNoM,
@@ -635,11 +641,12 @@ function handleSaveKanban(user, payload) {
               startVal,
               endVal,
               evidenceVal,
-              reviewVal,
+              "Ditugaskan",
               notesVal,
               aUserId,
               String(user.userId || "").trim(),
               ajukanReviewVal ? "true" : "false",
+              "",
             ],
           ]);
         ensureKanbanRowDropdown_(sheetM, newRowM);
@@ -711,6 +718,10 @@ function handleSaveKanban(user, payload) {
         sheet.getLastColumn() >= 12
           ? String(sheet.getRange(targetRow, 12).getValue() || "").trim()
           : "";
+      const currentStatus =
+        sheet.getLastColumn() >= 6
+          ? String(sheet.getRange(targetRow, 6).getValue() || "To Do").trim()
+          : "To Do";
 
       if (
         user.role === "Peserta" &&
@@ -720,30 +731,28 @@ function handleSaveKanban(user, payload) {
         return jsonResponse({ status: "error", message: "Akses ditolak." });
       }
 
-      // Jika task sudah disetujui/ditolak, tidak boleh lagi diedit (kecuali oleh HR).
+      // Task yang sudah final (Disetujui/Ditolak) dan sudah Done/Canceled tidak boleh diedit peserta
       if (
         user.role === "Peserta" &&
-        (existingReview === "Disetujui" || existingReview === "Ditolak")
+        (existingReview === "Disetujui" || existingReview === "Ditolak") &&
+        (currentStatus === "Done" || currentStatus === "Canceled")
       ) {
         return jsonResponse({
           status: "error",
-          message: "Task yang sudah disetujui atau ditolak tidak dapat diedit.",
+          message: "Task yang sudah selesai atau ditolak tidak dapat diedit.",
         });
       }
 
-      // Jika peserta magang mengupdate kanban yang sudah ada, ubah Review ke Menunggu
-      // agar mentor meninjau ulang perubahan tersebut.
-      // Jika sebelumnya Ditugaskan, peserta pertama kali update -> Menunggu review.
-      const finalReviewVal = user.role === "Peserta" ? "Menunggu" : reviewVal;
       // Notes hanya boleh diubah oleh mentor/HR; peserta tidak menimpa notes mentor.
       const finalNotesVal = user.role === "Peserta" ? existingNotes : notesVal;
 
-      // Riwayat perubahan peserta (update evidence / ajukan ulang)
+      // Riwayat perubahan peserta (buat baru / update evidence / ajukan ulang)
       var historyList = [];
       try {
-        var existingHistoryRaw = sheet.getLastColumn() >= 15
-          ? String(sheet.getRange(targetRow, 15).getValue() || "")
-          : "";
+        var existingHistoryRaw =
+          sheet.getLastColumn() >= 16
+            ? String(sheet.getRange(targetRow, 16).getValue() || "")
+            : "";
         if (existingHistoryRaw) historyList = JSON.parse(existingHistoryRaw);
       } catch (e) {}
       if (!Array.isArray(historyList)) historyList = [];
@@ -751,12 +760,23 @@ function handleSaveKanban(user, payload) {
         timestamp: new Date().toISOString(),
         review: finalReviewVal,
         statusTask: statusVal,
-        note: "Peserta mengajukan ulang review dengan evidence: " + evidenceVal,
-        actor: "Peserta"
+        note:
+          user.role === "Peserta"
+            ? "Peserta " +
+              (existingReview === "Disetujui" || existingReview === "Revisi"
+                ? "mengajukan ulang review"
+                : "mengupdate task") +
+              ' dengan task: "' +
+              taskVal +
+              '" dan evidence: ' +
+              (evidenceVal || "-")
+            : "Peserta membuat/mengajukan kanban dengan status task: " +
+              statusVal,
+        actor: "Peserta",
       });
 
       sheet
-        .getRange(targetRow, 1, 1, 15)
+        .getRange(targetRow, 1, 1, 16)
         .setValues([
           [
             existingNo,
@@ -774,9 +794,9 @@ function handleSaveKanban(user, payload) {
             userIdVal || existingUserId,
             mentorIdVal || existingMentorId,
             ajukanReviewVal ? "true" : "false",
+            JSON.stringify(historyList),
           ],
         ]);
-      sheet.getRange(targetRow, 15).setValue(JSON.stringify(historyList));
       ensureKanbanRowDropdown_(sheet, targetRow);
 
       return jsonResponse({
@@ -801,7 +821,7 @@ function handleSaveKanban(user, payload) {
 
     const newRow = lastRow + 1;
     sheet
-      .getRange(newRow, 1, 1, 15)
+      .getRange(newRow, 1, 1, 16)
       .setValues([
         [
           nextNo,
@@ -814,11 +834,12 @@ function handleSaveKanban(user, payload) {
           startVal,
           endVal,
           evidenceVal,
-          reviewVal,
+          finalReviewVal,
           notesVal,
           userIdVal,
           mentorIdVal,
           ajukanReviewVal ? "true" : "false",
+          "",
         ],
       ]);
     ensureKanbanRowDropdown_(sheet, newRow);
@@ -1125,13 +1146,18 @@ function handleReviewItem(user, payload) {
   if (
     !payload ||
     !payload.id ||
-    !["Ditugaskan", "Disetujui", "Revisi", "Menunggu", "Ditolak"].includes(payload.status)
+    !["Ditugaskan", "Disetujui", "Revisi", "Menunggu", "Ditolak"].includes(
+      payload.status,
+    )
   ) {
     return jsonResponse({
       status: "error",
       message: "Payload review tidak valid.",
     });
   }
+
+  // ponytail: jika mentor mereview kanban, pastikan status task ikut berubah otomatis
+  const statusTaskFromPayload = payload.statusTask || "";
 
   const isKanban = payload.type === "weekly" || payload.type === "kanban";
   const sheetName = isKanban ? SHEETS.WEEKLY : SHEETS.DAILY;
@@ -1180,7 +1206,9 @@ function handleReviewItem(user, payload) {
           // Jika review Disetujui saat To Do -> In Progress.
           // Jika review Disetujui saat selain To Do -> Done.
           // Jika review Ditolak -> Canceled.
-          var currentStatus = String(sheet.getRange(rowNum, 6).getValue() || "To Do").trim();
+          var currentStatus = String(
+            sheet.getRange(rowNum, 6).getValue() || "To Do",
+          ).trim();
           var statusTaskVal = payload.statusTask || "";
           var nextStatus = currentStatus;
 
@@ -1188,13 +1216,20 @@ function handleReviewItem(user, payload) {
             nextStatus = "Canceled";
           } else if (payload.status === "Disetujui") {
             nextStatus = currentStatus === "To Do" ? "In Progress" : "Done";
-          } else if (statusTaskVal && KANBAN_STATUS_OPTIONS.includes(statusTaskVal)) {
+          } else if (payload.status === "Revisi") {
+            nextStatus = currentStatus;
+          } else if (
+            statusTaskVal &&
+            KANBAN_STATUS_OPTIONS.includes(statusTaskVal)
+          ) {
             nextStatus = statusTaskVal;
           }
 
           sheet.getRange(rowNum, 6).setValue(nextStatus);
           if (nextStatus === "Done") {
-            var currentEnd = String(sheet.getRange(rowNum, 9).getValue() || "").trim();
+            var currentEnd = String(
+              sheet.getRange(rowNum, 9).getValue() || "",
+            ).trim();
             if (!currentEnd) {
               sheet.getRange(rowNum, 9).setValue(getTodayStr());
             }
@@ -1205,17 +1240,25 @@ function handleReviewItem(user, payload) {
             sheet.getRange(rowNum, 12).setValue(String(payload.catatan).trim());
           }
 
-          // Riwayat perubahan disimpan di kolom O (History)
+          // Reset Ajukan_Review setelah mentor review, kecuali Revisi (peserta akan ajukan ulang)
+          sheet
+            .getRange(rowNum, 15)
+            .setValue(payload.status === "Revisi" ? "true" : "false");
+
+          // Riwayat perubahan disimpan di kolom P (History)
           var existingHistory = "";
           try {
-            var rawHistory = sheet.getLastColumn() >= 15
-              ? String(sheet.getRange(rowNum, 15).getValue() || "")
-              : "";
+            var rawHistory =
+              sheet.getLastColumn() >= 16
+                ? String(sheet.getRange(rowNum, 16).getValue() || "")
+                : "";
             if (rawHistory) existingHistory = rawHistory;
           } catch (e) {}
           var historyList = [];
           if (existingHistory) {
-            try { historyList = JSON.parse(existingHistory); } catch (e) {}
+            try {
+              historyList = JSON.parse(existingHistory);
+            } catch (e) {}
           }
           if (!Array.isArray(historyList)) historyList = [];
           historyList.push({
@@ -1223,9 +1266,9 @@ function handleReviewItem(user, payload) {
             review: payload.status,
             statusTask: nextStatus,
             note: String(payload.catatan || "").trim(),
-            actor: "Mentor"
+            actor: "Mentor",
           });
-          sheet.getRange(rowNum, 15).setValue(JSON.stringify(historyList));
+          sheet.getRange(rowNum, 16).setValue(JSON.stringify(historyList));
         } else {
           // Daily: Status Review di kolom 15, Mentor_ID di kolom 14
           var dailyMentorId =

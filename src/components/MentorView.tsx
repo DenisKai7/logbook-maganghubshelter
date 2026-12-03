@@ -25,6 +25,7 @@ import {
   getKanbanEvidence,
   getKanbanAjukanReview,
   getKanbanHistory,
+  isKanbanEditableByPeserta,
   getDailyDate,
   getDailyStart,
   getDailyEnd,
@@ -576,7 +577,8 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       // ponytail: aturan transisi status kanban berdasarkan review mentor
       // - Ditolak -> Canceled
       // - Disetujui saat To Do -> In Progress (peserta kerjakan & ajukan ulang)
-      // - Disetujui saat bukan To Do -> Done
+      // - Disetujui saat In Progress -> Done
+      // - Revisi -> tetap In Progress (peserta perbaiki task & evidence)
       let finalKanbanStatus: KanbanStatus | undefined = undefined;
       if (isKanban) {
         const currentStatus = getKanbanStatus(kanbanTarget);
@@ -584,6 +586,8 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
           finalKanbanStatus = 'Canceled';
         } else if (reviewNoteStatus === 'Disetujui') {
           finalKanbanStatus = currentStatus === 'To Do' ? 'In Progress' : 'Done';
+        } else if (reviewNoteStatus === 'Revisi') {
+          finalKanbanStatus = currentStatus;
         } else {
           finalKanbanStatus = reviewKanbanStatus;
         }
@@ -624,7 +628,8 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
           end: finalKanbanStatus === 'Done' ? getTodayStr() : (getKanbanEndDate(kanbanTarget) !== '-' ? getKanbanEndDate(kanbanTarget) : ''),
           evidence: getKanbanEvidence(kanbanTarget),
           review: reviewNoteStatus,
-          ajukanReview: getKanbanAjukanReview(kanbanTarget) ? 'true' : 'false',
+          // Reset Ajukan_Review setelah mentor review, kecuali Revisi (peserta akan ajukan ulang)
+          ajukanReview: reviewNoteStatus === 'Revisi' ? 'true' : 'false',
           history: updatedHistory,
           targetMingguan: getKanbanTask(kanbanTarget),
           mingguKe: getKanbanDueDate(kanbanTarget),
@@ -1722,12 +1727,24 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                       (otomatis {getKanbanStatus(reviewNoteTarget as KanbanItem) === 'To Do' ? 'In Progress' : 'Done'} karena Disetujui)
                     </span>
                   )}
+                  {reviewNoteStatus === 'Ditolak' && (
+                    <span className="ml-1.5 text-[10px] font-normal text-rose-700 dark:text-[#f48771]">
+                      (otomatis Canceled karena Ditolak)
+                    </span>
+                  )}
+                  {reviewNoteStatus === 'Revisi' && (
+                    <span className="ml-1.5 text-[10px] font-normal text-amber-700 dark:text-[#dcdcaa]">
+                      (tetap {getKanbanStatus(reviewNoteTarget as KanbanItem)} karena Revisi)
+                    </span>
+                  )}
                 </label>
                 <select
                   value={reviewNoteStatus === 'Disetujui'
                     ? (getKanbanStatus(reviewNoteTarget as KanbanItem) === 'To Do' ? 'In Progress' : 'Done')
+                    : reviewNoteStatus === 'Ditolak'
+                    ? 'Canceled'
                     : reviewKanbanStatus}
-                  disabled={reviewNoteStatus === 'Disetujui' || reviewNoteStatus === 'Ditolak'}
+                  disabled={reviewNoteStatus === 'Disetujui' || reviewNoteStatus === 'Ditolak' || reviewNoteStatus === 'Revisi'}
                   onChange={e => setReviewKanbanStatus(e.target.value as KanbanStatus)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white disabled:opacity-60"
                 >
@@ -1736,7 +1753,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                   ))}
                 </select>
                 <span className="text-[10px] text-slate-400 dark:text-[#858585] block mt-0.5">
-                  Peserta hanya bisa mengubah ke To Do / In Progress. Mentor dapat menentukan Done atau Cancelled.
+                  Peserta hanya bisa mengubah ke To Do / In Progress. Mentor dapat menentukan Done atau Canceled.
                 </span>
               </div>
             )}

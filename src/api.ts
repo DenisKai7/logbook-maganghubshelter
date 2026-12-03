@@ -560,9 +560,6 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
     const evidenceVal = String(
       payload.evidence || payload.outputLink || "",
     ).trim();
-    const reviewVal = String(
-      payload.review || payload.catatan || "Menunggu",
-    ).trim();
     const ajukanReviewVal =
       payload.ajukanReview !== undefined
         ? String(payload.ajukanReview).trim().toLowerCase() === "true" ||
@@ -597,7 +594,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
           Start: startVal,
           End: endVal,
           Evidence: evidenceVal,
-          Review: reviewVal,
+          Review: "Ditugaskan",
           Notes: "",
           User_ID: String(assignee.userId || "").trim(),
           Mentor_ID: user.userId,
@@ -634,6 +631,19 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
         ) {
           return { status: "error", message: "Akses ditolak." };
         }
+        // Task yang sudah final (Disetujui/Ditolak) dan sudah Done/Canceled tidak boleh diedit peserta
+        const existingReview = String(target.Review || "Menunggu");
+        if (
+          user.role === "Peserta" &&
+          (existingReview === "Disetujui" || existingReview === "Ditolak") &&
+          (target.Status === "Done" || target.Status === "Canceled")
+        ) {
+          return {
+            status: "error",
+            message: "Task yang sudah selesai atau ditolak tidak dapat diedit.",
+          };
+        }
+
         target.Task = taskVal;
         target.Target_Mingguan = taskVal;
         target.Priority = priorityVal;
@@ -643,8 +653,6 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
         target.Start = startVal;
         target.End = endVal;
         target.Evidence = evidenceVal;
-        // Jika peserta magang mengupdate kanban, reset Review ke Menunggu
-        target.Review = user.role === "Peserta" ? "Menunggu" : reviewVal;
         target.Ajukan_Review = ajukanReviewVal ? "true" : "false";
         if (payload.history && Array.isArray(payload.history)) {
           target.History = JSON.stringify(payload.history);
@@ -671,7 +679,8 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
       Start: startVal,
       End: endVal,
       Evidence: evidenceVal,
-      Review: reviewVal,
+      // Peserta baru membuat kanban => review Menunggu
+      Review: user.role === "Peserta" ? "Menunggu" : "Ditugaskan",
       Notes: "",
       User_ID: user.userId,
       Mentor_ID: user.mentorId || "",
@@ -827,7 +836,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
     const payload = req.data || {};
     if (
       !payload.id ||
-      !["Menunggu", "Disetujui", "Revisi", "Ditolak"].includes(payload.status)
+      !["Ditugaskan", "Menunggu", "Disetujui", "Revisi", "Ditolak"].includes(payload.status)
     ) {
       return { status: "error", message: "Payload review tidak valid." };
     }
@@ -861,7 +870,10 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
       if (payload.status === "Ditolak") {
         nextStatus = "Canceled";
       } else if (payload.status === "Disetujui") {
+        // ponytail: Disetujui saat To Do -> In Progress; Disetujui saat In Progress -> Done
         nextStatus = currentStatus === "To Do" ? "In Progress" : "Done";
+      } else if (payload.status === "Revisi") {
+        nextStatus = currentStatus;
       } else if (payload.statusTask && allowedStatusTasks.includes(payload.statusTask)) {
         nextStatus = payload.statusTask;
       }

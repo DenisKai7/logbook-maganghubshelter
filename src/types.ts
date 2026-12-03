@@ -34,6 +34,10 @@ export type KanbanReview = typeof KANBAN_REVIEW_OPTIONS[number];
 export const KANBAN_PARTICIPANT_STATUS_OPTIONS = ['To Do', 'In Progress'] as const;
 export type KanbanParticipantStatus = typeof KANBAN_PARTICIPANT_STATUS_OPTIONS[number];
 
+// ponytail: status kanban yang mengunci task agar peserta tidak bisa edit lagi.
+export const KANBAN_LOCKED_REVIEW_OPTIONS = ['Disetujui', 'Ditolak'] as const;
+export type KanbanLockedReview = typeof KANBAN_LOCKED_REVIEW_OPTIONS[number];
+
 export interface KanbanHistoryEntry {
   timestamp: string;
   review: KanbanReview | string;
@@ -179,6 +183,20 @@ export function getKanbanNotes(k: KanbanItem): string {
 
 export function getKanbanEvidence(k: KanbanItem): string {
   return k.Evidence || '';
+}
+
+// ponytail: cek apakah peserta masih boleh mengedit kanban
+export function isKanbanEditableByPeserta(k: KanbanItem): boolean {
+  const review = getKanbanReview(k);
+  // Peserta boleh edit jika review belum final (Disetujui/Ditolak).
+  // Review Disetujui di task In Progress masih boleh diedit untuk diajukan ulang.
+  if (review === 'Ditolak') return false;
+  if (review === 'Disetujui') {
+    // Hanya boleh edit jika task belum Done/Canceled
+    const status = getKanbanStatus(k);
+    return status === 'To Do' || status === 'In Progress';
+  }
+  return true;
 }
 
 // Aliased for legacy code

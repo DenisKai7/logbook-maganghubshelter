@@ -20,6 +20,7 @@ import {
   getKanbanEvidence,
   getKanbanAjukanReview,
   getKanbanHistory,
+  isKanbanEditableByPeserta,
   KanbanStatus,
   KanbanPriority,
   KanbanReview
@@ -218,7 +219,7 @@ export const KanbanBoard: React.FC<Props> = ({
                   const evidence = getKanbanEvidence(item);
                   const ajukanReview = getKanbanAjukanReview(item);
                   const history = getKanbanHistory(item);
-                  const isLocked = review === 'Disetujui' || review === 'Ditolak';
+                  const isLocked = !isKanbanEditableByPeserta(item);
 
                   return (
                     <tr
@@ -342,6 +343,12 @@ export const KanbanBoard: React.FC<Props> = ({
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                            )}
+
+                            {editable && isLocked && (
+                              <span className="text-[10px] text-slate-400 dark:text-[#858585] italic">
+                                {review === 'Ditolak' ? 'task ditolak' : 'task selesai'}
+                              </span>
                             )}
 
                             {mentorMode && onReview && (

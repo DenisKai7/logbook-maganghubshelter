@@ -125,6 +125,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
     evidence?: string;
     assignedTo?: string;
     mentorName?: string;
+    history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
   } | null>(null);
   const [reviewNote, setReviewNote] = useState('');
 
@@ -505,6 +506,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       evidence?: string;
       assignedTo?: string;
       mentorName?: string;
+      history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
     }
   ) => {
     setReviewTarget({
@@ -1522,6 +1524,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                   evidence: getKanbanEvidence(item),
                   assignedTo: getKanbanPeserta(item, data.mentees),
                   mentorName: user.nama,
+                  history: getKanbanHistory(item),
                 }
               )
             }
@@ -1548,25 +1551,28 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       <Modal
         isOpen={reviewModalOpen}
         onClose={() => setReviewModalOpen(false)}
-        title="Laporan Entri Peserta"
-        subtitle={reviewTarget ? `${reviewTarget.peserta} — ${reviewTarget.title}` : ''}
+        title={reviewTarget ? `Laporan Entri Peserta — ${reviewTarget.peserta}` : 'Laporan Entri Peserta'}
+        subtitle={reviewTarget ? `${reviewTarget.type === 'kanban' ? 'Laporan Kanban' : 'Laporan Aktivitas Harian'} — ${reviewTarget.title}` : ''}
       >
         {reviewTarget && (
           <div className="space-y-4 print:space-y-3" id="review-print-area">
             {/* Print Header */}
-            <div className="hidden print:block mb-4 pb-3 border-b border-slate-200 dark:border-[#2d2d2d]">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Laporan {reviewTarget.type === 'kanban' ? 'Kanban Task' : 'Aktivitas Harian'}</h2>
-              <p className="text-xs text-slate-500 dark:text-[#858585] mt-1">Dicetak pada {new Date().toLocaleString('id-ID')}</p>
+            <div className="hidden print:block mb-4 pb-3 border-b border-slate-900 dark:border-[#2d2d2d]">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">{reviewTarget.type === 'kanban' ? 'Laporan Kanban' : 'Laporan Aktivitas Harian'} — {reviewTarget.title}</h2>
+              <div className="mt-2 flex items-center gap-2 text-xs text-slate-700 dark:text-[#858585]">
+                <span className="px-2 py-1 border border-slate-300 dark:border-[#383838] rounded">{new Date().toLocaleDateString('id-ID')}</span>
+                <span className="px-2 py-1 border border-slate-300 dark:border-[#383838] rounded">{new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
               {reviewTarget.mentorName && (
-                <p className="text-xs text-slate-500 dark:text-[#858585]">Mentor: {reviewTarget.mentorName}</p>
+                <p className="text-xs text-slate-700 dark:text-[#858585] mt-1">Mentor: {reviewTarget.mentorName}</p>
               )}
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838] text-xs space-y-2">
-              <span className="font-semibold text-slate-500 dark:text-[#858585] uppercase tracking-wider block text-[10px]">
-                {reviewTarget.type === 'kanban' ? 'Deskripsi Task:' : 'Deskripsi Peserta:'}
+            <div className="p-3.5 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] text-xs space-y-2 print:border-slate-900">
+              <span className="font-semibold text-slate-900 dark:text-[#cccccc] uppercase tracking-wider block text-[10px]">
+                Deskripsi {reviewTarget.type === 'kanban' ? 'Task' : 'Peserta'}
               </span>
-              <p className="text-slate-800 dark:text-[#cccccc] whitespace-pre-line leading-relaxed">{reviewTarget.content}</p>
+              <p className="text-slate-900 dark:text-[#cccccc] whitespace-pre-line leading-relaxed">{reviewTarget.content}</p>
 
               {reviewTarget.outputLink && (
                 <div className="pt-2 border-t border-slate-200 dark:border-[#2d2d2d] flex items-center gap-1">
@@ -1595,82 +1601,105 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
 
             {reviewTarget.type === 'daily' && reviewTarget.date && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs print:grid-cols-4">
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Date</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewTarget.date}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Date</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc]">{reviewTarget.date}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Start</span>
-                  <span className="font-mono text-slate-700 dark:text-[#cccccc]">{reviewTarget.start || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Start</span>
+                  <span className="font-mono text-slate-900 dark:text-[#cccccc]">{reviewTarget.start || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">End</span>
-                  <span className="font-mono text-slate-700 dark:text-[#cccccc]">{reviewTarget.end || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">End</span>
+                  <span className="font-mono text-slate-900 dark:text-[#cccccc]">{reviewTarget.end || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Duration</span>
-                  <span className="font-mono text-slate-700 dark:text-[#cccccc]">{reviewTarget.duration !== '-' ? `${reviewTarget.duration} m` : '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Duration</span>
+                  <span className="font-mono text-slate-900 dark:text-[#cccccc]">{reviewTarget.duration !== '-' ? `${reviewTarget.duration} m` : '-'}</span>
                 </div>
               </div>
             )}
 
             {reviewTarget.type === 'kanban' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs print:grid-cols-3">
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Priority</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewTarget.priority || '-'}</span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs print:grid-cols-4">
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Priority</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc]">{reviewTarget.priority || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Task Status</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewTarget.kanbanStatus || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Task Status</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc]">{reviewTarget.kanbanStatus || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Due Date</span>
-                  <span className="font-mono text-slate-700 dark:text-[#cccccc]">{reviewTarget.dueDate || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Due Date</span>
+                  <span className="font-mono text-slate-900 dark:text-[#cccccc]">{reviewTarget.dueDate || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Start</span>
-                  <span className="font-mono text-slate-700 dark:text-[#cccccc]">{reviewTarget.kanbanStart || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Assigned To</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc]">{reviewTarget.assignedTo || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">End</span>
-                  <span className="font-mono text-slate-700 dark:text-[#cccccc]">{reviewTarget.kanbanEnd || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Start</span>
+                  <span className="font-mono text-slate-900 dark:text-[#cccccc]">{reviewTarget.kanbanStart || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Assigned To</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewTarget.assignedTo || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">End</span>
+                  <span className="font-mono text-slate-900 dark:text-[#cccccc]">{reviewTarget.kanbanEnd || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Notes Review</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewNote || reviewTarget.catatan || '-'}</span>
+                <div className="col-span-2 p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Notes</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc] whitespace-pre-line">{reviewNote || reviewTarget.catatan || '-'}</span>
                 </div>
               </div>
             )}
 
             {reviewTarget.type === 'daily' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Activities Status</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewTarget.activitiesStatus || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Activities Status</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc]">{reviewTarget.activitiesStatus || '-'}</span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
-                  <span className="text-[10px] text-slate-400 dark:text-[#858585] block">Target Status</span>
-                  <span className="font-medium text-slate-800 dark:text-[#cccccc]">{reviewTarget.targetStatus || '-'}</span>
+                <div className="p-2.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block">Target Status</span>
+                  <span className="font-medium text-slate-900 dark:text-[#cccccc]">{reviewTarget.targetStatus || '-'}</span>
                 </div>
               </div>
             )}
 
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838] text-xs">
-              <span className="text-[10px] text-slate-400 dark:text-[#858585] block mb-1">Status Review</span>
-              <StatusBadge status={reviewTarget.currentStatus} size="sm" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] text-xs print:border-slate-900">
+                <span className="text-[10px] text-slate-500 dark:text-[#858585] block mb-1">Status Review</span>
+                <StatusBadge status={reviewTarget.currentStatus} size="sm" />
+              </div>
+              {reviewTarget.type === 'kanban' && reviewTarget.history && reviewTarget.history.length > 0 && (
+                <div className="p-3 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-900 dark:border-[#383838] text-xs print:border-slate-900">
+                  <span className="text-[10px] text-slate-500 dark:text-[#858585] block mb-1">History Log</span>
+                  <ul className="space-y-1">
+                    {reviewTarget.history.map((h, idx) => (
+                      <li key={idx} className="text-[10px] text-slate-700 dark:text-[#cccccc]">
+                        <span className="font-mono text-slate-400 dark:text-[#858585]">
+                          {new Date(h.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <span className="mx-1">•</span>
+                        <span className="font-semibold">{h.statusTask}</span>
+                        <span className="mx-1">→</span>
+                        <span className={
+                          h.review === 'Disetujui'
+                            ? 'text-emerald-700 dark:text-[#4ec9b0]'
+                            : h.review === 'Ditolak'
+                            ? 'text-rose-700 dark:text-[#f48771]'
+                            : 'text-amber-700 dark:text-[#dcdcaa]'
+                        }>
+                          {h.review}
+                        </span>
+                        <span className="ml-1 text-slate-400 dark:text-[#858585]">({h.actor})</span>
+                        {h.note && <div className="text-slate-500 dark:text-[#858585] italic truncate" title={h.note}>“{h.note}”</div>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-
-            {(reviewTarget.note || reviewNote || reviewTarget.catatan) && (
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838] text-xs">
-                <span className="text-[10px] text-slate-400 dark:text-[#858585] block mb-1">Catatan Mentor</span>
-                <p className="text-slate-800 dark:text-[#cccccc] whitespace-pre-line">{reviewNote || reviewTarget.note || reviewTarget.catatan}</p>
-              </div>
-            )}
 
             <div className="pt-2 flex items-center justify-end gap-2 print:hidden">
               <button

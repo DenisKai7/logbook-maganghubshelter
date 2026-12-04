@@ -84,6 +84,7 @@ function setupDatabase() {
         "Mentor_ID",
         "Ajukan_Review",
         "History",
+        "Chat",
       ],
     },
     {
@@ -184,19 +185,26 @@ function ensureKanbanHeaders_(sheet) {
     "Mentor_ID",
     "Ajukan_Review",
     "History",
+    "Chat",
   ];
   const lastCol = sheet.getLastColumn();
   if (lastCol < required.length) {
-    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-    for (let i = 0; i < required.length; i++) {
-      if (String(headers[i] || "").trim() !== required[i]) {
-        sheet
-          .getRange(1, i + 1)
-          .setValue(required[i])
-          .setFontWeight("bold")
-          .setBackground("#16325B")
-          .setFontColor("#ffffff");
-      }
+    sheet
+      .getRange(1, lastCol + 1, 1, required.length - lastCol)
+      .setValues([required.slice(lastCol)])
+      .setFontWeight("bold")
+      .setBackground("#16325B")
+      .setFontColor("#ffffff");
+  }
+  const headers = sheet.getRange(1, 1, 1, required.length).getValues()[0];
+  for (let i = 0; i < required.length; i++) {
+    if (String(headers[i] || "").trim() !== required[i]) {
+      sheet
+        .getRange(1, i + 1)
+        .setValue(required[i])
+        .setFontWeight("bold")
+        .setBackground("#16325B")
+        .setFontColor("#ffffff");
     }
   }
 }
@@ -626,9 +634,9 @@ function handleSaveKanban(user, payload) {
         var aPesertaName = String(assignee.nama || "").trim();
         var newRowM = getLastDataRow(sheetM) + 1;
         // Kolom: A=No, B=Task, C=Peserta, D=User, E=Priority, F=Status, G=Due Date,
-        //        H=Start Date, I=End Date, J=Evidence, K=Review, L=Notes, M=User_ID, N=Mentor_ID, O=Ajukan_Review, P=History
+        //        H=Start Date, I=End Date, J=Evidence, K=Review, L=Notes, M=User_ID, N=Mentor_ID, O=Ajukan_Review, P=History, Q=Chat
         sheetM
-          .getRange(newRowM, 1, 1, 16)
+          .getRange(newRowM, 1, 1, 17)
           .setValues([
             [
               nextNoM,
@@ -646,6 +654,7 @@ function handleSaveKanban(user, payload) {
               aUserId,
               String(user.userId || "").trim(),
               ajukanReviewVal ? "true" : "false",
+              "",
               "",
             ],
           ]);
@@ -775,8 +784,23 @@ function handleSaveKanban(user, payload) {
         actor: "Peserta",
       });
 
+      // Chat dari payload, atau pertahankan chat lama jika tidak dikirim
+      var chatList = [];
+      if (payload.chat && Array.isArray(payload.chat)) {
+        chatList = payload.chat;
+      } else {
+        try {
+          var existingChatRaw =
+            sheet.getLastColumn() >= 17
+              ? String(sheet.getRange(targetRow, 17).getValue() || "")
+              : "";
+          if (existingChatRaw) chatList = JSON.parse(existingChatRaw);
+        } catch (e) {}
+      }
+      if (!Array.isArray(chatList)) chatList = [];
+
       sheet
-        .getRange(targetRow, 1, 1, 16)
+        .getRange(targetRow, 1, 1, 17)
         .setValues([
           [
             existingNo,
@@ -795,6 +819,7 @@ function handleSaveKanban(user, payload) {
             mentorIdVal || existingMentorId,
             ajukanReviewVal ? "true" : "false",
             JSON.stringify(historyList),
+            JSON.stringify(chatList),
           ],
         ]);
       ensureKanbanRowDropdown_(sheet, targetRow);
@@ -821,7 +846,7 @@ function handleSaveKanban(user, payload) {
 
     const newRow = lastRow + 1;
     sheet
-      .getRange(newRow, 1, 1, 16)
+      .getRange(newRow, 1, 1, 17)
       .setValues([
         [
           nextNo,
@@ -840,6 +865,9 @@ function handleSaveKanban(user, payload) {
           mentorIdVal,
           ajukanReviewVal ? "true" : "false",
           "",
+          payload.chat && Array.isArray(payload.chat)
+            ? JSON.stringify(payload.chat)
+            : "",
         ],
       ]);
     ensureKanbanRowDropdown_(sheet, newRow);
@@ -1269,6 +1297,14 @@ function handleReviewItem(user, payload) {
             actor: "Mentor",
           });
           sheet.getRange(rowNum, 16).setValue(JSON.stringify(historyList));
+
+          // Pertahankan chat lama saat review (tidak ikut dihapus)
+          if (
+            sheet.getLastColumn() >= 17 &&
+            sheet.getRange(rowNum, 17).getValue() === ""
+          ) {
+            // kolom Chat sudah ada; biarkan isi apa adanya
+          }
         } else {
           // Daily: Status Review di kolom 15, Mentor_ID di kolom 14
           var dailyMentorId =

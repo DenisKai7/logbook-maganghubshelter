@@ -146,17 +146,14 @@ export const HRView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
   const mentors = useMemo(() => data.users.filter(u => u.role === 'Mentor'), [data.users]);
   const divisions = useMemo(() => Array.from(new Set(data.users.map(u => u.divisi).filter(Boolean))), [data.users]);
 
-  // Daily statistics
+  // Daily statistics (no mentor review status; just total entries)
   const totalDaily = data.dailyActivities.length;
-  const approvedDaily = useMemo(() => data.dailyActivities.filter(d => d.Status === 'Disetujui').length, [data.dailyActivities]);
-  const pendingDaily = useMemo(() => data.dailyActivities.filter(d => d.Status === 'Menunggu').length, [data.dailyActivities]);
-  const revisionDaily = useMemo(() => data.dailyActivities.filter(d => d.Status === 'Revisi').length, [data.dailyActivities]);
-  const approvalRate = totalDaily > 0 ? Math.round((approvedDaily / totalDaily) * 100) : 0;
 
-  // Weekly statistics
-  const totalWeekly = data.weeklyPlans.length;
-  const approvedWeekly = useMemo(() => data.weeklyPlans.filter(w => w.Status === 'Disetujui').length, [data.weeklyPlans]);
-  const pendingWeekly = useMemo(() => data.weeklyPlans.filter(w => w.Status === 'Menunggu').length, [data.weeklyPlans]);
+  // Kanban review statistics
+  const totalKanban = (data.kanbanItems || data.weeklyPlans).length;
+  const approvedKanban = useMemo(() => (data.kanbanItems || data.weeklyPlans).filter(w => w.Review === 'Disetujui').length, [data.kanbanItems, data.weeklyPlans]);
+  const pendingKanban = useMemo(() => (data.kanbanItems || data.weeklyPlans).filter(w => w.Review === 'Menunggu').length, [data.kanbanItems, data.weeklyPlans]);
+  const revisionKanban = useMemo(() => (data.kanbanItems || data.weeklyPlans).filter(w => w.Review === 'Revisi').length, [data.kanbanItems, data.weeklyPlans]);
 
   // Category distribution
   const categoryStats = useMemo(() => {
@@ -454,20 +451,18 @@ export const HRView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-bold text-slate-900 dark:text-white font-mono">{totalDaily}</span>
-              <span className="text-xs text-slate-500 dark:text-[#858585]">entri ({approvedDaily} disetujui)</span>
+              <span className="text-xs text-slate-500 dark:text-[#858585]">entri aktivitas harian</span>
             </div>
           </div>
 
           <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-[#1b3424] border border-emerald-200/60 dark:border-[#2e6040] transition-colors">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-emerald-800 dark:text-[#4ec9b0] uppercase tracking-wider">Approval Rate</span>
+              <span className="text-[11px] font-semibold text-emerald-800 dark:text-[#4ec9b0] uppercase tracking-wider">Total Kanban</span>
               <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-[#4ec9b0]" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-800 dark:text-[#4ec9b0] font-mono">{approvalRate}%</span>
-              <span className="text-xs text-amber-600 dark:text-[#dcdcaa] font-medium">
-                {pendingDaily} menunggu
-              </span>
+              <span className="text-2xl font-bold text-emerald-800 dark:text-[#4ec9b0] font-mono">{(data.kanbanItems || data.weeklyPlans).length}</span>
+              <span className="text-xs text-emerald-700 dark:text-[#4ec9b0]/80">task kanban</span>
             </div>
           </div>
         </div>
@@ -527,38 +522,38 @@ export const HRView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
         <div className="space-y-6">
           {/* Row 1: Status Distribution Bar & Category Composition */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Status Breakdown Card */}
+            {/* Status Breakdown Card — now shows only Kanban review status */}
             <div className="lg:col-span-2 bg-white dark:bg-[#252526] rounded-3xl border border-slate-200/90 dark:border-[#2d2d2d] p-6 shadow-xs">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
-                    Distribusi Status Peninjauan Logbook
+                    Distribusi Status Review Kanban
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-[#858585] mt-0.5">Proporsi verifikasi aktivitas peserta oleh mentor</p>
+                  <p className="text-xs text-slate-500 dark:text-[#858585] mt-0.5">Proporsi verifikasi task kanban oleh mentor</p>
                 </div>
                 <span className="text-xs font-mono font-semibold text-[#0b4e8c] dark:text-[#9cdcfe] bg-blue-50 dark:bg-[#1e2733] border border-blue-200/60 dark:border-[#264f78] px-2 py-0.5 rounded">
-                  {totalDaily} Total Entri
+                  {(data.kanbanItems || data.weeklyPlans).length} Total Task
                 </span>
               </div>
 
               {/* Multi-segment distribution bar */}
               <div className="h-4 w-full bg-slate-100 dark:bg-[#1e1e1e] rounded-full overflow-hidden flex shadow-inner">
-                {totalDaily > 0 ? (
+                {totalKanban > 0 ? (
                   <>
                     <div
-                      style={{ width: `${(approvedDaily / totalDaily) * 100}%` }}
+                      style={{ width: `${(approvedKanban / totalKanban) * 100}%` }}
                       className="bg-emerald-500 dark:bg-[#4ec9b0] transition-all duration-500"
-                      title={`Disetujui: ${approvedDaily}`}
+                      title={`Disetujui: ${approvedKanban}`}
                     />
                     <div
-                      style={{ width: `${(pendingDaily / totalDaily) * 100}%` }}
+                      style={{ width: `${(pendingKanban / totalKanban) * 100}%` }}
                       className="bg-[#0b4e8c] dark:bg-[#0e639c] transition-all duration-500"
-                      title={`Menunggu: ${pendingDaily}`}
+                      title={`Menunggu: ${pendingKanban}`}
                     />
                     <div
-                      style={{ width: `${(revisionDaily / totalDaily) * 100}%` }}
+                      style={{ width: `${(revisionKanban / totalKanban) * 100}%` }}
                       className="bg-amber-500 dark:bg-[#cca700] transition-all duration-500"
-                      title={`Revisi: ${revisionDaily}`}
+                      title={`Revisi: ${revisionKanban}`}
                     />
                   </>
                 ) : (
@@ -574,9 +569,9 @@ export const HRView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                     <span>Disetujui</span>
                   </div>
                   <div className="mt-1 flex items-baseline gap-1">
-                    <span className="text-lg font-bold text-emerald-950 dark:text-white font-mono">{approvedDaily}</span>
+                    <span className="text-lg font-bold text-emerald-950 dark:text-white font-mono">{approvedKanban}</span>
                     <span className="text-[11px] text-emerald-700 dark:text-[#4ec9b0]/80">
-                      ({totalDaily > 0 ? Math.round((approvedDaily / totalDaily) * 100) : 0}%)
+                      ({totalKanban > 0 ? Math.round((approvedKanban / totalKanban) * 100) : 0}%)
                     </span>
                   </div>
                 </div>
@@ -587,9 +582,9 @@ export const HRView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                     <span>Menunggu Review</span>
                   </div>
                   <div className="mt-1 flex items-baseline gap-1">
-                    <span className="text-lg font-bold text-slate-900 dark:text-white font-mono">{pendingDaily}</span>
+                    <span className="text-lg font-bold text-slate-900 dark:text-white font-mono">{pendingKanban}</span>
                     <span className="text-[11px] text-slate-500 dark:text-[#858585]">
-                      ({totalDaily > 0 ? Math.round((pendingDaily / totalDaily) * 100) : 0}%)
+                      ({totalKanban > 0 ? Math.round((pendingKanban / totalKanban) * 100) : 0}%)
                     </span>
                   </div>
                 </div>
@@ -600,9 +595,9 @@ export const HRView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                     <span>Perlu Revisi</span>
                   </div>
                   <div className="mt-1 flex items-baseline gap-1">
-                    <span className="text-lg font-bold text-amber-950 dark:text-white font-mono">{revisionDaily}</span>
+                    <span className="text-lg font-bold text-amber-950 dark:text-white font-mono">{revisionKanban}</span>
                     <span className="text-[11px] text-amber-700 dark:text-[#dcdcaa]/80">
-                      ({totalDaily > 0 ? Math.round((revisionDaily / totalDaily) * 100) : 0}%)
+                      ({totalKanban > 0 ? Math.round((revisionKanban / totalKanban) * 100) : 0}%)
                     </span>
                   </div>
                 </div>

@@ -16,7 +16,6 @@ import {
   getDailyEvidence,
   getDailyMenteeName,
   isTotalSummaryRow,
-  getDailyStatusReview,
   isDailyEditable,
 } from '../types';
 import { StatusBadge } from './StatusBadge';
@@ -26,9 +25,8 @@ import {
   ExternalLink,
   Plus,
   Menu,
+  ChevronDown,
   Printer,
-  MessageSquare,
-  ChevronDown
 } from 'lucide-react';
 
 interface Props {
@@ -38,10 +36,10 @@ interface Props {
   onEdit?: (item: DailyActivity) => void;
   onDelete?: (item: DailyActivity) => void;
   deletingId?: string | null;
-  // Mentor Review Actions
+  // Mentor read-only mode
   mentorMode?: boolean;
-  onReview?: (item: DailyActivity) => void;
-  onReviewWithNote?: (item: DailyActivity) => void;
+  // Optional callback to print/view a daily activity report
+  onViewReport?: (item: DailyActivity) => void;
   // Google Sheets bottom tabs
   sheetTabs?: string[];
   activeSheetTab?: string;
@@ -59,12 +57,11 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
   onDelete,
   deletingId,
   mentorMode = false,
-  onReview,
-  onReviewWithNote,
   sheetTabs,
   activeSheetTab,
   onSelectSheetTab,
   onAddNew,
+  onViewReport,
   emptyMessage = 'Belum ada aktivitas yang dicatat di lembar ini.',
   showMenteeColumn = false,
 }) => {
@@ -160,12 +157,6 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
                   <ChevronDown className="w-3 h-3 text-blue-200/70" />
                 </div>
               </th>
-              <th className="py-2.5 px-3 text-center border-r border-blue-900/50 min-w-[130px] whitespace-nowrap">
-                <div className="flex items-center justify-center gap-1">
-                  <span>Status Review</span>
-                  <ChevronDown className="w-3 h-3 text-blue-200/70" />
-                </div>
-              </th>
               {(editable || mentorMode) && (
                 <th className="py-2.5 px-3 text-center w-28 whitespace-nowrap">
                   Aksi
@@ -179,7 +170,7 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
             {validActivities.length === 0 ? (
               <tr>
                 <td
-                  colSpan={editable || mentorMode ? (showMenteeColumn ? 15 : 14) : (showMenteeColumn ? 13 : 12)}
+                  colSpan={editable || mentorMode ? (showMenteeColumn ? 14 : 13) : (showMenteeColumn ? 12 : 11)}
                   className="py-12 text-center text-slate-400 dark:text-[#858585] bg-slate-50/50 dark:bg-[#252526]"
                 >
                   {emptyMessage}
@@ -303,27 +294,11 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
                       )}
                     </td>
 
-                    {/* Status Review */}
-                    <td className="py-2.5 px-3 text-center border-r border-[#cfe6ce] dark:border-[#2d2d2d] whitespace-nowrap">
-                      {mentorMode ? (
-                        <button
-                          onClick={() => onReviewWithNote && onReviewWithNote(item)}
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold rounded px-2 py-0.5 border border-slate-200 dark:border-[#383838] bg-white/70 dark:bg-[#1e1e1e] text-slate-700 dark:text-[#cccccc] hover:bg-slate-50 dark:hover:bg-[#252526] focus:outline-none cursor-pointer"
-                          title="Klik untuk update status & catatan"
-                        >
-                          <StatusBadge status={getDailyStatusReview(item)} size="sm" />
-                          <MessageSquare className="w-3 h-3 text-slate-400 dark:text-[#858585]" />
-                        </button>
-                      ) : (
-                        <StatusBadge status={getDailyStatusReview(item)} size="sm" />
-                      )}
-                    </td>
-
-                    {/* Action Column for Peserta */}
-                    {editable && (
+                    {/* Action Column for Peserta / Mentor */}
+                    {(editable || mentorMode) && (
                       <td className="py-2.5 px-2 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
-                          {canEdit && onEdit && (
+                          {editable && canEdit && onEdit && (
                             <button
                               onClick={() => onEdit(item)}
                               className="p-1.5 text-slate-500 hover:text-[#0b4e8c] dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-[#383838] transition-colors cursor-pointer border border-slate-300 dark:border-[#383838]"
@@ -333,7 +308,7 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
                             </button>
                           )}
 
-                          {canEdit && onDelete && (
+                          {editable && canEdit && onDelete && (
                             <button
                               onClick={() => onDelete(item)}
                               disabled={deletingId === (item.Log_ID || String(no))}
@@ -343,17 +318,10 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
-                        </div>
-                      </td>
-                    )}
 
-                    {/* Action Column for Mentor */}
-                    {mentorMode && (
-                      <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
-                          {onReview && (
+                          {mentorMode && onViewReport && (
                             <button
-                              onClick={() => onReview(item)}
+                              onClick={() => onViewReport(item)}
                               className="p-1.5 text-slate-600 dark:text-[#cccccc] hover:text-[#0b4e8c] dark:hover:text-white rounded hover:bg-white dark:hover:bg-[#252526] border border-slate-300 dark:border-[#383838] transition-colors cursor-pointer"
                               title="Lihat / Print Laporan"
                             >
@@ -363,6 +331,7 @@ export const SpreadsheetDailyTable: React.FC<Props> = ({
                         </div>
                       </td>
                     )}
+
                   </tr>
                 );
               })

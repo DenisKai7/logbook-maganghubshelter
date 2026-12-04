@@ -46,6 +46,17 @@ export interface KanbanHistoryEntry {
   actor: 'Peserta' | 'Mentor' | string;
 }
 
+// Chat messages for task discussion between participant and mentor
+export interface KanbanChatMessage {
+  timestamp: string;
+  sender: 'Peserta' | 'Mentor' | string;
+  message: string;
+}
+
+export interface KanbanChat {
+  messages: KanbanChatMessage[];
+}
+
 export const DAILY_REVIEW_OPTIONS = ['Menunggu', 'Disetujui', 'Revisi', 'Ditolak'] as const;
 export type DailyReview = typeof DAILY_REVIEW_OPTIONS[number];
 
@@ -92,6 +103,10 @@ export interface KanbanItem {
   // ponytail: riwayat perubahan status kanban (JSON string) untuk dashboard mentor
   History?: string;
   history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
+
+  // Chat messages between participant and mentor for task discussion
+  Chat?: string;
+  chat?: KanbanChatMessage[];
 
   // Backward compatibility fields with WeeklyPlan
   Plan_ID?: string;
@@ -185,14 +200,56 @@ export function getKanbanEvidence(k: KanbanItem): string {
   return k.Evidence || '';
 }
 
+export function getKanbanChat(k: KanbanItem): KanbanChatMessage[] {
+  if (k.chat && Array.isArray(k.chat)) return k.chat;
+  try {
+    const raw = k.Chat || '';
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // ignore parse errors
+  }
+  return [];
+}
+
+// ponytail: cek apakah task ini berasal dari mentor (ditugaskan)
+export function isKanbanAssignedByMentor(k: KanbanItem): boolean {
+  // Task yang ditugaskan mentor memiliki Review 'Ditugaskan' atau status awalnya dari mentor.
+  // Jika Review masih 'Ditugaskan' berarti baru ditugaskan oleh mentor.
+  // Jika Review berubah (Menunggu/Revisi/Disetujui/Ditolak), kita periksa User field:
+  // Jika User (yang menugaskan) bukan peserta itu sendiri, maka asalnya dari mentor.
+  const review = getKanbanReview(k);
+  if (review === 'Ditugaskan') return true;
+  // Jika user/task creator bukan peserta, asumsikan dari mentor
+  const user = getKanbanUser(k);
+  const peserta = getKanbanPeserta(k);
+  if (user && user !== '-' && user !== peserta) return true;
+  return false;
+}
+
 // ponytail: cek apakah peserta masih boleh mengedit kanban
 export function isKanbanEditableByPeserta(k: KanbanItem): boolean {
+  // Jika task ditugaskan dari mentor, judul task dikunci dan peserta tidak bisa edit tasknya.
+  if (isKanbanAssignedByMentor(k)) return false;
   const review = getKanbanReview(k);
   // Peserta boleh edit jika review belum final (Disetujui/Ditolak).
   // Review Disetujui di task In Progress masih boleh diedit untuk diajukan ulang.
   if (review === 'Ditolak') return false;
   if (review === 'Disetujui') {
     // Hanya boleh edit jika task belum Done/Canceled
+    const status = getKanbanStatus(k);
+    return status === 'To Do' || status === 'In Progress';
+  }
+  return true;
+}
+
+// ponytail: cek apakah peserta boleh mengubah status task kanban
+export function isKanbanStatusEditableByPeserta(k: KanbanItem): boolean {
+  // Jika task ditugaskan dari mentor, peserta masih boleh update status To Do / In Progress
+  // namun tidak boleh Done / Canceled.
+  const review = getKanbanReview(k);
+  if (review === 'Ditolak') return false;
+  if (review === 'Disetujui') {
     const status = getKanbanStatus(k);
     return status === 'To Do' || status === 'In Progress';
   }

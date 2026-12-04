@@ -189,15 +189,10 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
   }, [data.kanbanItems, data.weeklyPlans, selectedMentee, data.mentees]);
 
   // Tab & review status filtered lists
+  // Daily activities no longer have mentor review status
   const filteredDaily = useMemo(() => {
-    return menteeDaily.filter(d => {
-      if (filterStatus !== 'all') {
-        const rev = getDailyStatusReview(d);
-        return rev.toLowerCase() === filterStatus.toLowerCase();
-      }
-      return true;
-    });
-  }, [menteeDaily, filterStatus]);
+    return menteeDaily;
+  }, [menteeDaily]);
 
   const filteredWeekly = useMemo(() => {
     return menteeWeekly.filter(w => {
@@ -211,11 +206,6 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
 
   // Key KPI numbers per dataset
   const dailyTotal = menteeDaily.length;
-  const approvedDailyCount = useMemo(() => menteeDaily.filter(d => getDailyStatusReview(d) === 'Disetujui').length, [menteeDaily]);
-  const pendingDailyCount = useMemo(() => menteeDaily.filter(d => getDailyStatusReview(d) === 'Menunggu').length, [menteeDaily]);
-  const revisionDailyCount = useMemo(() => menteeDaily.filter(d => getDailyStatusReview(d) === 'Revisi').length, [menteeDaily]);
-  const dailyRate = dailyTotal > 0 ? (approvedDailyCount / dailyTotal) * 100 : 0;
-  const dailyRateStr = dailyRate % 1 === 0 ? dailyRate.toFixed(0) : dailyRate.toFixed(1).replace('.', ',');
 
   const kanbanTotal = menteeWeekly.length;
   const approvedWeeklyCount = useMemo(() => menteeWeekly.filter(w => getKanbanReview(w) === 'Disetujui').length, [menteeWeekly]);
@@ -224,16 +214,12 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
   const kanbanRate = kanbanTotal > 0 ? (approvedWeeklyCount / kanbanTotal) * 100 : 0;
   const kanbanRateStr = kanbanRate % 1 === 0 ? kanbanRate.toFixed(0) : kanbanRate.toFixed(1).replace('.', ',');
 
-  const totalLogs = dailyTotal;
-  const totalPending = pendingDailyCount + pendingWeeklyCount;
+  const totalPending = pendingWeeklyCount;
   const totalKanbanPending = pendingWeeklyCount;
-  const approvalRate = Math.round(dailyRate);
 
   // Obstacle checks matching user specification:
-  // "nilai di dalam ada kendala hanya akan muncul jika status pada log aktivitas peserta 'cancelled' atau 'rescheduled' dan status reviewnya masih 'menunggu', untuk kanban ketika statusnya 'canceled' dan reviewnya 'menunggu'."
+  // "nilai di dalam ada kendala hanya akan muncul jika status pada log aktivitas peserta 'cancelled' atau 'rescheduled', untuk kanban ketika statusnya 'canceled' dan reviewnya 'menunggu'."
   const isDailyObstacle = (d: DailyActivity) => {
-    const rev = getDailyStatusReview(d);
-    if (rev !== 'Menunggu') return false;
     const act = (getDailyActivitiesStatus(d) || '').trim().toLowerCase();
     return act === 'cancelled' || act === 'rescheduled' || act === 'reschedule' || act === 'canceled';
   };
@@ -547,34 +533,21 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
     return !('Log_ID' in item) && !('Activities' in item);
   };
 
-  const openReviewWithNote = (item: DailyActivity | KanbanItem) => {
+  const openReviewWithNote = (item: KanbanItem) => {
     setReviewNoteTarget(item);
-    if (isKanbanItem(item)) {
-      // Kanban item
-      setReviewNoteStatus((getKanbanReview(item) as any) || 'Menunggu');
-      setReviewNoteText(item.Catatan_Mentor || '');
-      setReviewKanbanStatus(getKanbanStatus(item));
-    } else {
-      // Daily activity
-      const dailyItem = item as DailyActivity;
-      setReviewNoteStatus((getDailyStatusReview(dailyItem) as any) || 'Menunggu');
-      setReviewNoteText(dailyItem.Note || dailyItem.Catatan_Mentor || '');
-      setReviewKanbanStatus('To Do');
-    }
+    setReviewNoteStatus((getKanbanReview(item) as any) || 'Menunggu');
+    setReviewNoteText(item.Catatan_Mentor || '');
+    setReviewKanbanStatus(getKanbanStatus(item));
     setReviewNoteModalOpen(true);
   };
 
-  const handleSubmitReviewWithNote = async (e: React.FormEvent) => {
+  const handleSubmitReviewWithNote = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!reviewNoteTarget) return;
     setReviewNoteLoading(true);
     try {
-      const isKanban = isKanbanItem(reviewNoteTarget);
       const kanbanTarget = reviewNoteTarget as KanbanItem;
-      const dailyTarget = reviewNoteTarget as DailyActivity;
-      const id = isKanban
-        ? String(kanbanTarget.Plan_ID || kanbanTarget.No)
-        : dailyTarget.Log_ID || String(dailyTarget.No);
+      const id = String(kanbanTarget.Plan_ID || kanbanTarget.No);
 
       // ponytail: aturan transisi status kanban berdasarkan review mentor
       // - Ditolak -> Canceled
@@ -582,17 +555,15 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       // - Disetujui saat In Progress -> Done
       // - Revisi -> tetap In Progress (peserta perbaiki task & evidence)
       let finalKanbanStatus: KanbanStatus | undefined = undefined;
-      if (isKanban) {
-        const currentStatus = getKanbanStatus(kanbanTarget);
-        if (reviewNoteStatus === 'Ditolak') {
-          finalKanbanStatus = 'Canceled';
-        } else if (reviewNoteStatus === 'Disetujui') {
-          finalKanbanStatus = currentStatus === 'To Do' ? 'In Progress' : 'Done';
-        } else if (reviewNoteStatus === 'Revisi') {
-          finalKanbanStatus = currentStatus;
-        } else {
-          finalKanbanStatus = reviewKanbanStatus;
-        }
+      const currentStatus = getKanbanStatus(kanbanTarget);
+      if (reviewNoteStatus === 'Ditolak') {
+        finalKanbanStatus = 'Canceled';
+      } else if (reviewNoteStatus === 'Disetujui') {
+        finalKanbanStatus = currentStatus === 'To Do' ? 'In Progress' : 'Done';
+      } else if (reviewNoteStatus === 'Revisi') {
+        finalKanbanStatus = currentStatus;
+      } else {
+        finalKanbanStatus = reviewKanbanStatus;
       }
 
       const historyEntry = {
@@ -606,15 +577,15 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
 
       const res = await api.reviewItem(user.email, pin, {
         id,
-        type: isKanban ? 'weekly' : 'daily',
+        type: 'weekly',
         status: reviewNoteStatus,
         catatan: reviewNoteText.trim(),
-        ...(isKanban && finalKanbanStatus ? { statusTask: finalKanbanStatus } : {}),
-        ...(isKanban ? { history: updatedHistory } : {}),
+        ...(finalKanbanStatus ? { statusTask: finalKanbanStatus } : {}),
+        history: updatedHistory,
       });
 
       // Sinkronkan perubahan status kanban ke sheet
-      if (isKanban && res.status === 'success' && finalKanbanStatus) {
+      if (res.status === 'success' && finalKanbanStatus) {
         await api.saveKanban(user.email, pin, {
           no: kanbanTarget.No || kanbanTarget.Plan_ID,
           id: String(kanbanTarget.No || kanbanTarget.Plan_ID),
@@ -649,6 +620,37 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
       alert(err.message || 'Terjadi kesalahan sistem.');
     } finally {
       setReviewNoteLoading(false);
+    }
+  };
+
+  const handleSaveKanbanChat = async (item: KanbanItem, messages: Array<{ timestamp: string; sender: string; message: string }>) => {
+    try {
+      await api.saveKanban(user.email, pin, {
+        no: item.No || item.Plan_ID,
+        id: String(item.No || item.Plan_ID),
+        task: getKanbanTask(item),
+        peserta: getKanbanPeserta(item, data.mentees),
+        user: getKanbanUser(item) || user.nama,
+        userId: item.User_ID,
+        mentorId: item.Mentor_ID || user.userId,
+        priority: getKanbanPriority(item),
+        status: getKanbanStatus(item),
+        dueDate: getKanbanDueDate(item),
+        start: getKanbanStartDate(item) !== '-' ? getKanbanStartDate(item) : '',
+        end: getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : '',
+        evidence: getKanbanEvidence(item),
+        ajukanReview: getKanbanAjukanReview(item) ? 'true' : 'false',
+        chat: messages,
+        notes: getKanbanNotes(item),
+        history: getKanbanHistory(item),
+        targetMingguan: getKanbanTask(item),
+        mingguKe: getKanbanDueDate(item),
+      });
+      // ponytail: optimistic local update to avoid waiting for full refresh flicker
+      item.Chat = JSON.stringify(messages);
+      onRefresh();
+    } catch (err: any) {
+      alert(err.message || 'Terjadi kesalahan sistem.');
     }
   };
 
@@ -874,12 +876,12 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
             <span className="text-[11px] font-semibold text-emerald-800 dark:text-[#4ec9b0] uppercase tracking-wider block">Disetujui</span>
             {activeTab === 'analytics' ? (
               <span className="text-xs sm:text-sm font-bold text-emerald-900 dark:text-[#4ec9b0] font-mono mt-1 block">
-                Log Aktivitas {approvedDailyCount} ({dailyRateStr}%) <span className="text-emerald-700/60 dark:text-[#4ec9b0]/60 font-normal">|</span> Kanban {approvedWeeklyCount} ({kanbanRateStr}%)
+                Log Aktivitas {dailyTotal} <span className="text-emerald-700/60 dark:text-[#4ec9b0]/60 font-normal">|</span> Kanban {approvedWeeklyCount} ({kanbanRateStr}%)
               </span>
             ) : activeTab === 'daily' ? (
               <div className="flex items-baseline gap-1 mt-0.5">
-                <span className="text-xl font-bold text-emerald-900 dark:text-[#4ec9b0] font-mono">{approvedDailyCount}</span>
-                <span className="text-xs text-emerald-700 dark:text-[#4ec9b0]/80">({dailyRateStr}%)</span>
+                <span className="text-xl font-bold text-emerald-900 dark:text-[#4ec9b0] font-mono">{dailyTotal}</span>
+                <span className="text-xs text-emerald-700 dark:text-[#4ec9b0]/80">aktivitas tercatat</span>
               </div>
             ) : (
               <div className="flex items-baseline gap-1 mt-0.5">
@@ -894,10 +896,10 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
             <span className="text-[11px] font-semibold text-amber-800 dark:text-[#dcdcaa] uppercase tracking-wider block">Butuh Review</span>
             {activeTab === 'analytics' ? (
               <span className="text-xs sm:text-sm font-bold text-amber-900 dark:text-[#dcdcaa] font-mono mt-1 block">
-                Log Aktivitas {pendingDailyCount} <span className="text-amber-700/60 dark:text-[#dcdcaa]/60 font-normal">|</span> Kanban {pendingWeeklyCount}
+                Kanban {pendingWeeklyCount}
               </span>
             ) : activeTab === 'daily' ? (
-              <span className="text-xl font-bold text-amber-900 dark:text-[#dcdcaa] font-mono mt-0.5 block">{pendingDailyCount}</span>
+              <span className="text-xl font-bold text-amber-900 dark:text-[#dcdcaa] font-mono mt-0.5 block">-</span>
             ) : (
               <span className="text-xl font-bold text-amber-900 dark:text-[#dcdcaa] font-mono mt-0.5 block">{pendingWeeklyCount}</span>
             )}
@@ -943,11 +945,6 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
             }`}
           >
             <span>Log Aktivitas ({filteredDaily.length})</span>
-            {pendingDailyCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 dark:bg-[#342c15] text-amber-800 dark:text-[#dcdcaa] font-bold">
-                {pendingDailyCount}
-              </span>
-            )}
           </button>
 
           <button
@@ -968,16 +965,13 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
           </button>
         </nav>
 
-        {/* Filter Review for tables (Requirement 7 / Image 8) */}
-        {activeTab !== 'analytics' && (
+        {/* Filter Review for Kanban only (Daily no longer has review status) */}
+        {activeTab === 'weekly' && (
           <div className="flex items-center gap-1.5 self-start sm:self-center overflow-x-auto max-w-full pb-1 sm:pb-0">
             <span className="text-[11px] text-slate-400 dark:text-[#858585] font-medium flex items-center gap-1">
               <Filter className="w-3 h-3" /> Review:
             </span>
-            {(activeTab === 'daily'
-              ? ['all', 'Menunggu', 'Revisi', 'Ditolak', 'Disetujui']
-              : ['all', 'Ditugaskan', 'Menunggu', 'Revisi', 'Ditolak', 'Disetujui']
-            ).map(st => (
+            {['all', 'Ditugaskan', 'Menunggu', 'Revisi', 'Ditolak', 'Disetujui'].map(st => (
               <button
                 key={st}
                 onClick={() => setFilterStatus(st)}
@@ -1449,17 +1443,17 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
             activities={filteredDaily}
             users={data.mentees}
             mentorMode={true}
-            onReview={(item) =>
+            onViewReport={(item) => {
               openReview(
                 item.Log_ID || String(item.No),
                 'daily',
-                item.Nama_Peserta || 'Peserta',
-                `Aktivitas Tanggal ${item.Date || item.Tanggal}`,
-                item.Activities || item.Deskripsi_Aktivitas || '',
-                (item.Status as ItemStatus) || 'Menunggu',
-                item.Note || item.Catatan_Mentor,
-                item['Achieved Target Evidence'] || item.Output_Link,
-                item.Note || item.Kendala,
+                item.Nama_Peserta || getDailyMenteeName(item, data.mentees) || 'Peserta',
+                `Aktivitas Tanggal ${getDailyDate(item)}`,
+                getDailyActivities(item),
+                (getDailyStatusReview(item) as ItemStatus) || 'Menunggu',
+                getDailyNote(item),
+                getDailyEvidence(item),
+                item.Kendala || getDailyNote(item),
                 {
                   date: getDailyDate(item),
                   start: getDailyStart(item),
@@ -1470,8 +1464,8 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
                   targetStatus: getDailyTargetStatus(item),
                   note: getDailyNote(item),
                 }
-              )
-            }
+              );
+            }}
             sheetTabs={['Semua', ...data.mentees.map(m => m.nama)]}
             activeSheetTab={
               selectedMentee === 'all'
@@ -1488,7 +1482,6 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
             }}
             showMenteeColumn={selectedMentee === 'all'}
             emptyMessage="Tidak ada baris aktivitas logbook yang sesuai dengan filter."
-            onReviewWithNote={openReviewWithNote}
           />
         </div>
       )}
@@ -1529,6 +1522,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
               )
             }
             onReviewWithNote={openReviewWithNote}
+            onSaveChat={handleSaveKanbanChat}
             sheetTabs={['Semua', ...data.mentees.map(m => m.nama)]}
             activeSheetTab={
               selectedMentee === 'all'

@@ -657,6 +657,11 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
         if (payload.history && Array.isArray(payload.history)) {
           target.History = JSON.stringify(payload.history);
         }
+        if (payload.chat && Array.isArray(payload.chat)) {
+          target.Chat = JSON.stringify(payload.chat);
+        } else if (payload.chat === null || payload.chat === undefined) {
+          // ponytail: keep existing chat when not provided; don't wipe on unrelated updates
+        }
         saveMockDB(db);
         return { status: "success", message: "Kanban berhasil diperbarui." };
       }
@@ -686,6 +691,7 @@ function mockExecute<T>(req: Record<string, any>): ApiResponse<T> {
       Mentor_ID: user.mentorId || "",
       Ajukan_Review: ajukanReviewVal ? "true" : "false",
       History: payload.history ? JSON.stringify(payload.history) : "",
+      Chat: payload.chat ? JSON.stringify(payload.chat) : "",
 
       // Compatibility
       Plan_ID: "WP-" + String(nextNo).padStart(3, "0"),
@@ -1055,6 +1061,7 @@ export const api = {
       mingguKe?: string;
       ajukanReview?: string | boolean;
       history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
+      chat?: Array<{ timestamp: string; sender: string; message: string }>;
     },
   ) => sendRequest({ action: "saveKanban", email, pin, data }),
   saveWeeklyPlan: (email: string, pin: string, data: any) =>
@@ -1099,6 +1106,7 @@ export const api = {
       activitiesStatus?: string;
       targetStatus?: string;
       statusTask?: "To Do" | "In Progress" | "Done" | "Canceled";
+      history?: Array<{ timestamp: string; review: string; statusTask: string; note: string; actor: string }>;
     },
   ) => sendRequest({ action: "reviewItem", email, pin, data }),
   deleteItem: (

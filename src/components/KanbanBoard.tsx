@@ -4,8 +4,6 @@ import {
   User,
   MenteeSummary,
   KANBAN_STATUS_OPTIONS,
-  KANBAN_PRIORITY_OPTIONS,
-  KANBAN_REVIEW_OPTIONS,
   getKanbanNo,
   getKanbanTask,
   getKanbanPeserta,
@@ -20,10 +18,11 @@ import {
   getKanbanEvidence,
   getKanbanAjukanReview,
   getKanbanHistory,
+  getKanbanChat,
   isKanbanEditableByPeserta,
+  isKanbanAssignedByMentor,
   KanbanStatus,
   KanbanPriority,
-  KanbanReview
 } from '../types';
 import { StatusBadge } from './StatusBadge';
 import {
@@ -34,7 +33,11 @@ import {
   ChevronDown,
   MessageSquare,
   Printer,
+  Lock,
+  Send,
 } from 'lucide-react';
+
+import { Modal } from './Modal';
 
 interface Props {
   items: KanbanItem[];
@@ -49,6 +52,8 @@ interface Props {
   mentorMode?: boolean;
   onReview?: (item: KanbanItem) => void;
   onReviewWithNote?: (item: KanbanItem) => void;
+  // Chat for assigned tasks
+  onSaveChat?: (item: KanbanItem, messages: Array<{ timestamp: string; sender: string; message: string }>) => void;
   onAddNew?: () => void;
   sheetTabs?: string[];
   activeSheetTab?: string;
@@ -75,12 +80,48 @@ export const KanbanBoard: React.FC<Props> = ({
   mentorMode = false,
   onReview,
   onReviewWithNote,
+  onSaveChat,
   onAddNew,
   sheetTabs,
   activeSheetTab,
   onSelectSheetTab,
   emptyMessage = 'Belum ada task di lembar Kanban.'
 }) => {
+  const [chatModalOpen, setChatModalOpen] = React.useState(false);
+  const [chatTarget, setChatTarget] = React.useState<KanbanItem | null>(null);
+  const [chatMessages, setChatMessages] = React.useState<Array<{ timestamp: string; sender: string; message: string }>>([]);
+  const [chatInput, setChatInput] = React.useState('');
+  const chatEndRef = React.useRef<HTMLDivElement>(null);
+
+  const openChat = (item: KanbanItem) => {
+    setChatTarget(item);
+    setChatMessages(getKanbanChat(item));
+    setChatInput('');
+    setChatModalOpen(true);
+  };
+
+  React.useEffect(() => {
+    if (chatModalOpen && chatEndRef.current) {
+      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatModalOpen, chatMessages]);
+
+  const handleSendChat = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!chatTarget || !chatInput.trim()) return;
+    const newMessage = {
+      timestamp: new Date().toISOString(),
+      sender: currentUser.role === 'Mentor' ? 'Mentor' : 'Peserta',
+      message: chatInput.trim(),
+    };
+    const updated = [...chatMessages, newMessage];
+    setChatMessages(updated);
+    setChatInput('');
+    if (onSaveChat) {
+      onSaveChat(chatTarget, updated);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Action Bar */}
@@ -224,8 +265,12 @@ export const KanbanBoard: React.FC<Props> = ({
                   const notes = getKanbanNotes(item);
                   const evidence = getKanbanEvidence(item);
                   const ajukanReview = getKanbanAjukanReview(item);
-                  const history = getKanbanHistory(item);
+                  const history = getKanbanHistory(item).filter(
+                    h => h.actor === 'Mentor' && ['Ditugaskan', 'Menunggu', 'Revisi', 'Disetujui', 'Ditolak'].includes(h.review)
+                  );
+                  const isAssignedByMentor = isKanbanAssignedByMentor(item);
                   const isLocked = !isKanbanEditableByPeserta(item);
+                  const showChatButton = isAssignedByMentor;
 
                   return (
                     <tr
@@ -236,8 +281,11 @@ export const KanbanBoard: React.FC<Props> = ({
                         {no}
                       </td>
                       <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white border-r border-[#cfe6ce] dark:border-[#2d2d2d]">
-                        <div className="whitespace-pre-line max-w-sm">
-                          {task}
+                        <div className="flex items-start gap-1.5 whitespace-pre-line max-w-sm">
+                          {isAssignedByMentor && (
+                            <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-[#858585] shrink-0 mt-0.5" />
+                          )}
+                          <span>{task}</span>
                         </div>
                       </td>
                       <td className="py-2.5 px-3.5 whitespace-nowrap font-medium text-slate-800 dark:text-[#cccccc] border-r border-[#cfe6ce] dark:border-[#2d2d2d]">
@@ -403,6 +451,17 @@ export const KanbanBoard: React.FC<Props> = ({
                                 <Printer className="w-3.5 h-3.5" />
                               </button>
                             )}
+
+                            {showChatButton && (
+                              <button
+                                type="button"
+                                onClick={() => openChat(item)}
+                                className="p-1.5 text-slate-500 hover:text-[#0b4e8c] dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-[#383838] transition-colors cursor-pointer border border-slate-300 dark:border-[#383838]"
+                                title={mentorMode ? "Diskusi dengan Peserta" : "Diskusi dengan Mentor"}
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                           {mentorMode && !ajukanReview && (
                             <div className="mt-1 text-[10px] text-slate-400 dark:text-[#858585] italic">
@@ -419,6 +478,71 @@ export const KanbanBoard: React.FC<Props> = ({
           </table>
         </div>
       </div>
+
+      {/* Chat Modal for Mentor-Participant Task Discussion */}
+      <Modal
+        isOpen={chatModalOpen}
+        onClose={() => setChatModalOpen(false)}
+        title={chatTarget ? `Diskusi Task — ${getKanbanTask(chatTarget).slice(0, 50)}${getKanbanTask(chatTarget).length > 50 ? '...' : ''}` : 'Diskusi Task'}
+        subtitle={chatTarget ? `${getKanbanPeserta(chatTarget, users)} ↔ ${getKanbanUser(chatTarget) !== '-' ? getKanbanUser(chatTarget) : 'Mentor'}` : ''}
+      >
+        {chatTarget && (
+          <div className="flex flex-col h-[min(60vh,32rem)]">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 p-2 rounded-xl bg-slate-50 dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#383838]">
+              {chatMessages.length === 0 ? (
+                <p className="text-xs text-slate-400 dark:text-[#858585] text-center py-8">
+                  Belum ada pesan. Mulai diskusi mengenai task ini.
+                </p>
+              ) : (
+                chatMessages.map((m, idx) => {
+                  const isMe = m.sender === currentUser.role || (currentUser.role === 'Mentor' ? m.sender === 'Mentor' : m.sender === 'Peserta');
+                  return (
+                    <div
+                      key={idx}
+                      className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[80%] px-3 py-2 rounded-xl text-xs ${
+                          isMe
+                            ? 'bg-[#0b4e8c] text-white rounded-br-none'
+                            : 'bg-white dark:bg-[#252526] text-slate-800 dark:text-[#cccccc] border border-slate-200 dark:border-[#383838] rounded-bl-none'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3 mb-0.5">
+                          <span className="font-semibold text-[10px]">{m.sender}</span>
+                          <span className="text-[9px] opacity-80">
+                            {new Date(m.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-line leading-relaxed">{m.message}</p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form onSubmit={handleSendChat} className="flex items-center gap-2 mt-3 shrink-0">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={e => setChatInput(e.target.value)}
+                placeholder="Tulis pesan..."
+                className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#383838] focus:outline-none focus:ring-2 focus:ring-[#0b4e8c] dark:focus:ring-[#007acc] bg-white dark:bg-[#1e1e1e] text-slate-900 dark:text-white"
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim()}
+                className="px-3 py-2 bg-[#0b4e8c] hover:bg-[#083b6b] dark:bg-[#0e639c] dark:hover:bg-[#1177bb] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Kirim
+              </button>
+            </form>
+          </div>
+        )}
+      </Modal>
 
       {/* Bottom Sheet Tabs (for Mentor & HR filter) */}
       {sheetTabs && sheetTabs.length > 0 && (

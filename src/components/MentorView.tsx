@@ -624,6 +624,7 @@ export const MentorView: React.FC<Props> = ({ user, data, pin, onRefresh }) => {
   };
 
   const handleSaveKanbanChat = async (item: KanbanItem, messages: Array<{ timestamp: string; sender: string; message: string }>) => {
+    // ponytail: mentor boleh chat kapan saja untuk task yang ada
     try {
       await api.saveKanban(user.email, pin, {
         no: item.No || item.Plan_ID,

@@ -462,6 +462,11 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
   };
 
   const handleSaveKanbanChat = async (item: KanbanItem, messages: Array<{ timestamp: string; sender: string; message: string }>) => {
+    // ponytail: chat hanya aktif jika peserta sudah mengajukan review atau review sudah Menunggu/ke atas
+    if (!getKanbanAjukanReview(item) && !['Menunggu', 'Disetujui', 'Revisi', 'Ditolak'].includes(getKanbanReview(item))) {
+      alert('Chat hanya tersedia setelah mengajukan review.');
+      return;
+    }
     try {
       await api.saveKanban(user.email, pin, {
         no: item.No || item.Plan_ID,

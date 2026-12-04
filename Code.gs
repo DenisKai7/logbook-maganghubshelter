@@ -585,9 +585,9 @@ function handleSaveKanban(user, payload) {
       ? "Ditugaskan"
       : "Menunggu";
 
-  // ponytail: saat peserta mengajukan review (ajukanReview=true) maka review jadi Menunggu
-  const finalReviewVal =
-    user.role === "Peserta" && ajukanReviewVal ? "Menunggu" : reviewVal;
+  // ponytail: saat peserta membuat task baru, default review adalah Menunggu.
+  // Chat hanya aktif setelah peserta mencentang ajukanReview.
+  const finalReviewVal = reviewVal;
 
   const notesVal = String(payload.notes || payload.note || "").trim();
 
@@ -755,49 +755,63 @@ function handleSaveKanban(user, payload) {
       // Notes hanya boleh diubah oleh mentor/HR; peserta tidak menimpa notes mentor.
       const finalNotesVal = user.role === "Peserta" ? existingNotes : notesVal;
 
-      // Riwayat perubahan peserta (buat baru / update evidence / ajukan ulang)
-      var historyList = [];
-      try {
-        var existingHistoryRaw =
-          sheet.getLastColumn() >= 16
-            ? String(sheet.getRange(targetRow, 16).getValue() || "")
-            : "";
-        if (existingHistoryRaw) historyList = JSON.parse(existingHistoryRaw);
-      } catch (e) {}
-      if (!Array.isArray(historyList)) historyList = [];
-      historyList.push({
-        timestamp: new Date().toISOString(),
-        review: finalReviewVal,
-        statusTask: statusVal,
-        note:
-          user.role === "Peserta"
-            ? "Peserta " +
-              (existingReview === "Disetujui" || existingReview === "Revisi"
-                ? "mengajukan ulang review"
-                : "mengupdate task") +
-              ' dengan task: "' +
-              taskVal +
-              '" dan evidence: ' +
-              (evidenceVal || "-")
-            : "Peserta membuat/mengajukan kanban dengan status task: " +
-              statusVal,
-        actor: "Peserta",
-      });
+  // Riwayat perubahan peserta (buat baru / update evidence / ajukan ulang)
+  var historyList = [];
+  try {
+    var existingHistoryRaw =
+      sheet.getLastColumn() >= 16
+        ? String(sheet.getRange(targetRow, 16).getValue() || "")
+        : "";
+    if (existingHistoryRaw) historyList = JSON.parse(existingHistoryRaw);
+  } catch (e) {}
+  if (!Array.isArray(historyList)) historyList = [];
+  historyList.push({
+    timestamp: new Date().toISOString(),
+    review: finalReviewVal,
+    statusTask: statusVal,
+    note:
+      user.role === "Peserta"
+        ? "Peserta " +
+          (existingReview === "Disetujui" || existingReview === "Revisi"
+            ? "mengajukan ulang review"
+            : "mengupdate task") +
+          ' dengan task: "' +
+          taskVal +
+          '" dan evidence: ' +
+          (evidenceVal || "-")
+        : "Peserta membuat/mengajukan kanban dengan status task: " +
+          statusVal,
+    actor: "Peserta",
+  });
 
-      // Chat dari payload, atau pertahankan chat lama jika tidak dikirim
-      var chatList = [];
-      if (payload.chat && Array.isArray(payload.chat)) {
-        chatList = payload.chat;
-      } else {
-        try {
-          var existingChatRaw =
-            sheet.getLastColumn() >= 17
-              ? String(sheet.getRange(targetRow, 17).getValue() || "")
-              : "";
-          if (existingChatRaw) chatList = JSON.parse(existingChatRaw);
-        } catch (e) {}
-      }
-      if (!Array.isArray(chatList)) chatList = [];
+  // Chat dari payload, atau pertahankan chat lama jika tidak dikirim
+  var chatList = [];
+  if (payload.chat && Array.isArray(payload.chat)) {
+    chatList = payload.chat;
+  } else {
+    try {
+      var existingChatRaw =
+        sheet.getLastColumn() >= 17
+          ? String(sheet.getRange(targetRow, 17).getValue() || "")
+          : "";
+      if (existingChatRaw) chatList = JSON.parse(existingChatRaw);
+    } catch (e) {}
+  }
+  if (!Array.isArray(chatList)) chatList = [];
+
+  // ponytail: jika peserta belum mengajukan review, chat tidak boleh ditulis.
+  // Hanya izinkan update chat jika Ajukan_Review=true atau review sudah Menunggu/ke atas.
+  if (
+    user.role === "Peserta" &&
+    !ajukanReviewVal &&
+    finalReviewVal === "Menunggu" &&
+    payload.chat
+  ) {
+    return jsonResponse({
+      status: "error",
+      message: "Chat hanya tersedia setelah mengajukan review.",
+    });
+  }
 
       sheet
         .getRange(targetRow, 1, 1, 17)

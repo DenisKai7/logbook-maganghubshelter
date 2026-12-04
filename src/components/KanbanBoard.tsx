@@ -278,7 +278,9 @@ export const KanbanBoard: React.FC<Props> = ({
                   const lastChat = chatMessages[chatMessages.length - 1];
                   const isAssignedByMentor = isKanbanAssignedByMentor(item);
                   const isLocked = !isKanbanEditableByPeserta(item);
-                  const showChatButton = isAssignedByMentor;
+                  // ponytail: chat aktif jika task sudah diajukan review (ajukanReview=true) atau review sudah Menunggu/Disetujui/Revisi/Ditolak
+                  const chatEnabled = getKanbanAjukanReview(item) || ['Menunggu', 'Disetujui', 'Revisi', 'Ditolak'].includes(getKanbanReview(item));
+                  const showChatButton = editable || mentorMode;
 
                   return (
                     <tr
@@ -418,24 +420,34 @@ export const KanbanBoard: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="py-2.5 px-3.5 text-slate-600 dark:text-[#858585] border-r border-[#cfe6ce] dark:border-[#2d2d2d]">
-                        {chatMessages.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => openChat(item)}
-                            className="w-full text-left"
-                          >
-                            <div className="text-[10px] text-slate-500 dark:text-[#858585]">
-                              {chatMessages.length} pesan
-                            </div>
-                            <div className="text-[11px] text-slate-700 dark:text-[#cccccc] truncate max-w-[180px]">
-                              <span className="font-semibold">{lastChat?.sender}:</span> {lastChat?.message}
-                            </div>
-                            <div className="text-[9px] text-slate-400 dark:text-[#858585] mt-0.5">
-                              {lastChat && new Date(lastChat.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                            </div>
-                          </button>
+                        {chatEnabled ? (
+                          chatMessages.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => openChat(item)}
+                              className="w-full text-left"
+                            >
+                              <div className="text-[10px] text-slate-500 dark:text-[#858585]">
+                                {chatMessages.length} pesan
+                              </div>
+                              <div className="text-[11px] text-slate-700 dark:text-[#cccccc] truncate max-w-[180px]">
+                                <span className="font-semibold">{lastChat?.sender}:</span> {lastChat?.message}
+                              </div>
+                              <div className="text-[9px] text-slate-400 dark:text-[#858585] mt-0.5">
+                                {lastChat && new Date(lastChat.timestamp).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                              </div>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openChat(item)}
+                              className="text-[11px] text-[#0b4e8c] dark:text-[#9cdcfe] hover:underline"
+                            >
+                              Mulai chat
+                            </button>
+                          )
                         ) : (
-                          <span className="text-slate-400 dark:text-[#666666] text-[11px] italic">-</span>
+                          <span className="text-slate-400 dark:text-[#666666] text-[10px] italic">Aktif setelah ajukan review</span>
                         )}
                       </td>
                       {(editable || mentorMode) && (
@@ -484,9 +496,16 @@ export const KanbanBoard: React.FC<Props> = ({
                             {showChatButton && (
                               <button
                                 type="button"
-                                onClick={() => openChat(item)}
-                                className="p-1.5 text-slate-500 hover:text-[#0b4e8c] dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-[#383838] transition-colors cursor-pointer border border-slate-300 dark:border-[#383838]"
-                                title={mentorMode ? "Diskusi dengan Peserta" : "Diskusi dengan Mentor"}
+                                onClick={() => chatEnabled ? openChat(item) : null}
+                                disabled={!chatEnabled}
+                                className={`p-1.5 rounded-lg border border-slate-300 dark:border-[#383838] transition-colors ${
+                                  chatEnabled
+                                    ? 'text-slate-500 hover:text-[#0b4e8c] dark:hover:text-white hover:bg-white dark:hover:bg-[#383838] cursor-pointer'
+                                    : 'text-slate-300 dark:text-[#666666] cursor-not-allowed'
+                                }`}
+                                title={chatEnabled
+                                  ? (mentorMode ? "Diskusi dengan Peserta" : "Diskusi dengan Mentor")
+                                  : 'Chat tersedia setelah mengajukan review'}
                               >
                                 <MessageSquare className="w-3.5 h-3.5" />
                               </button>

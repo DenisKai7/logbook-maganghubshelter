@@ -212,15 +212,8 @@ export function getKanbanChat(k: KanbanItem): KanbanChatMessage[] {
   return [];
 }
 
-// ponytail: cek apakah task ini berasal dari mentor (ditugaskan)
+// ponytail: cek apakah task berasal dari mentor (ditugaskan)
 export function isKanbanAssignedByMentor(k: KanbanItem): boolean {
-  // Task yang ditugaskan mentor memiliki Review 'Ditugaskan' atau status awalnya dari mentor.
-  // Jika Review masih 'Ditugaskan' berarti baru ditugaskan oleh mentor.
-  // Jika Review berubah (Menunggu/Revisi/Disetujui/Ditolak), kita periksa User field:
-  // Jika User (yang menugaskan) bukan peserta itu sendiri, maka asalnya dari mentor.
-  const review = getKanbanReview(k);
-  if (review === 'Ditugaskan') return true;
-  // Jika user/task creator bukan peserta, asumsikan dari mentor
   const user = getKanbanUser(k);
   const peserta = getKanbanPeserta(k);
   if (user && user !== '-' && user !== peserta) return true;
@@ -229,31 +222,31 @@ export function isKanbanAssignedByMentor(k: KanbanItem): boolean {
 
 // ponytail: cek apakah peserta masih boleh mengedit kanban
 export function isKanbanEditableByPeserta(k: KanbanItem): boolean {
-  // Jika task ditugaskan dari mentor, judul task dikunci dan peserta tidak bisa edit tasknya.
-  if (isKanbanAssignedByMentor(k)) return false;
   const review = getKanbanReview(k);
-  // Peserta boleh edit jika review belum final (Disetujui/Ditolak).
-  // Review Disetujui di task In Progress masih boleh diedit untuk diajukan ulang.
+  // Task final (Disetujui/Ditolak dengan status Done/Canceled) tidak bisa diedit.
   if (review === 'Ditolak') return false;
   if (review === 'Disetujui') {
-    // Hanya boleh edit jika task belum Done/Canceled
+    const status = getKanbanStatus(k);
+    return status === 'To Do' || status === 'In Progress';
+  }
+  // Task dengan review Menunggu/Revisi/Ditugaskan masih boleh diedit peserta.
+  return true;
+}
+
+// ponytail: cek apakah peserta boleh mengubah status task kanban
+export function isKanbanStatusEditableByPeserta(k: KanbanItem): boolean {
+  const review = getKanbanReview(k);
+  if (review === 'Ditolak') return false;
+  if (review === 'Disetujui') {
     const status = getKanbanStatus(k);
     return status === 'To Do' || status === 'In Progress';
   }
   return true;
 }
 
-// ponytail: cek apakah peserta boleh mengubah status task kanban
-export function isKanbanStatusEditableByPeserta(k: KanbanItem): boolean {
-  // Jika task ditugaskan dari mentor, peserta masih boleh update status To Do / In Progress
-  // namun tidak boleh Done / Canceled.
-  const review = getKanbanReview(k);
-  if (review === 'Ditolak') return false;
-  if (review === 'Disetujui') {
-    const status = getKanbanStatus(k);
-    return status === 'To Do' || status === 'In Progress';
-  }
-  return true;
+// ponytail: cek apakah judul task dikunci untuk peserta (hanya task dari mentor)
+export function isKanbanTitleLockedForPeserta(k: KanbanItem): boolean {
+  return isKanbanAssignedByMentor(k);
 }
 
 // Aliased for legacy code

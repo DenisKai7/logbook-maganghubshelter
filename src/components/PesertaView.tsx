@@ -36,7 +36,8 @@ import {
   getKanbanAjukanReview,
   getKanbanHistory,
   getKanbanNotes,
-  isKanbanEditableByPeserta
+  isKanbanEditableByPeserta,
+  isKanbanAssignedByMentor
 } from '../types';
 import { api, formatIndonesianDate, computeDurationMinutes } from '../api';
 import { StatusBadge } from './StatusBadge';
@@ -315,9 +316,9 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
     }
     setEditingKanban(item);
     const review = getKanbanReview(item);
-    // ponytail: jika sudah disetujui/direvisi, peserta hanya boleh ubah task, evidence & ajukan ulang review
-    const isLockedPartial = review === 'Disetujui' || review === 'Revisi';
-    setKanbanLockedMode(isLockedPartial);
+    // ponytail: task dari mentor (Ditugaskan) hanya mengunci judul task, peserta tetap bisa ubah status & evidence.
+    const isTitleLocked = review === 'Disetujui' || review === 'Revisi' || isKanbanAssignedByMentor(item);
+    setKanbanLockedMode(isTitleLocked);
     setKanbanForm({
       task: getKanbanTask(item),
       priority: getKanbanPriority(item),
@@ -326,7 +327,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
       start: getKanbanStartDate(item) !== '-' ? getKanbanStartDate(item) : '',
       end: getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : '',
       evidence: getKanbanEvidence(item),
-      ajukanReview: isLockedPartial ? true : getKanbanAjukanReview(item),
+      ajukanReview: (review === 'Disetujui' || review === 'Revisi') ? true : getKanbanAjukanReview(item),
     });
     setKanbanError('');
     setKanbanModalOpen(true);
@@ -338,6 +339,7 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
       return;
     }
     const currentStatus = getKanbanStatus(item);
+    const currentReview = getKanbanReview(item);
     if (currentStatus === 'In Progress' && newStatus === 'To Do') {
       alert('Anda tidak dapat mengubah status kembali ke To Do setelah task telah berstatus In Progress.');
       return;
@@ -361,7 +363,15 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
         start: getKanbanStartDate(item) !== '-' ? getKanbanStartDate(item) : '',
         end: getKanbanEndDate(item) !== '-' ? getKanbanEndDate(item) : '',
         evidence: getKanbanEvidence(item),
+        review: currentReview,
         ajukanReview: getKanbanAjukanReview(item) ? 'true' : 'false',
+        history: [...getKanbanHistory(item), {
+          timestamp: new Date().toISOString(),
+          review: currentReview,
+          statusTask: newStatus,
+          note: `Peserta mengubah status task ke ${newStatus}`,
+          actor: 'Peserta',
+        }],
         targetMingguan: getKanbanTask(item),
         mingguKe: getKanbanDueDate(item),
       });
@@ -390,20 +400,26 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
       }
     }
 
-    // ponytail: jika task sudah disetujui/direvisi, peserta hanya boleh ubah task, evidence & ajukan ulang review
+    // ponytail: task dari mentor (Ditugaskan) hanya mengunci judul; peserta boleh ubah status, evidence, dan ajukan review.
     const currentReview = editingKanban ? getKanbanReview(editingKanban) : 'Menunggu';
     const currentStatus = editingKanban ? getKanbanStatus(editingKanban) : kanbanForm.status;
-    const isLockedPartial = currentReview === 'Disetujui' || currentReview === 'Revisi';
+    const isTitleLocked = currentReview === 'Disetujui' || currentReview === 'Revisi' || (editingKanban && isKanbanAssignedByMentor(editingKanban));
     const lockedItem = editingKanban as KanbanItem;
+
+    // Jika peserta update task Ditugaskan ke In Progress dan centang ajukan review, review otomatis jadi Menunggu.
+    let nextReview = currentReview;
+    if (currentReview === 'Ditugaskan' && kanbanForm.ajukanReview) {
+      nextReview = 'Menunggu';
+    }
 
     // Bangun history log dari sisi peserta
     const baseHistory = editingKanban ? getKanbanHistory(lockedItem) : [];
     const newHistoryEntry = {
       timestamp: new Date().toISOString(),
-      review: kanbanForm.ajukanReview ? 'Menunggu' : currentReview,
-      statusTask: isLockedPartial ? currentStatus : kanbanForm.status,
+      review: kanbanForm.ajukanReview ? nextReview : currentReview,
+      statusTask: isTitleLocked ? currentStatus : kanbanForm.status,
       note: editingKanban ?
-        `Peserta ${isLockedPartial ? 'mengajukan ulang review' : 'mengupdate task'} dengan task: "${kanbanForm.task.trim()}" dan evidence: ${kanbanForm.evidence.trim() || '-'}` :
+        `Peserta ${currentReview === 'Disetujui' || currentReview === 'Revisi' ? 'mengajukan ulang review' : 'mengupdate task'} dengan task: "${kanbanForm.task.trim()}" dan evidence: ${kanbanForm.evidence.trim() || '-'}` :
         `Peserta membuat kanban baru dengan status task: ${kanbanForm.status}`,
       actor: 'Peserta',
     };
@@ -419,16 +435,17 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
         user: editingKanban ? getKanbanUser(editingKanban) : user.nama,
         userId: user.userId,
         mentorId: user.mentorId,
-        priority: isLockedPartial ? getKanbanPriority(lockedItem) : kanbanForm.priority,
-        status: isLockedPartial ? currentStatus : kanbanForm.status,
-        dueDate: isLockedPartial ? getKanbanDueDate(lockedItem) : kanbanForm.dueDate,
-        start: isLockedPartial ? getKanbanStartDate(lockedItem) : kanbanForm.start,
-        end: isLockedPartial ? getKanbanEndDate(lockedItem) : kanbanForm.end,
+        priority: isTitleLocked ? getKanbanPriority(lockedItem) : kanbanForm.priority,
+        status: isTitleLocked ? currentStatus : kanbanForm.status,
+        dueDate: isTitleLocked ? getKanbanDueDate(lockedItem) : kanbanForm.dueDate,
+        start: isTitleLocked ? getKanbanStartDate(lockedItem) : kanbanForm.start,
+        end: isTitleLocked ? getKanbanEndDate(lockedItem) : kanbanForm.end,
         evidence: kanbanForm.evidence.trim(),
+        review: nextReview,
         ajukanReview: kanbanForm.ajukanReview ? 'true' : 'false',
         history: updatedHistory,
         targetMingguan: kanbanForm.task.trim(),
-        mingguKe: isLockedPartial ? getKanbanDueDate(lockedItem) : kanbanForm.dueDate,
+        mingguKe: isTitleLocked ? getKanbanDueDate(lockedItem) : kanbanForm.dueDate,
       });
 
       if (res.status === 'success') {
@@ -944,9 +961,15 @@ export const PesertaView: React.FC<Props> = ({ user, data, pin, onRefresh }) => 
 
           {kanbanLockedMode && (
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-[#342c15] border border-amber-200 dark:border-[#5a4d22] text-xs text-amber-900 dark:text-[#dcdcaa]">
-              <strong>Mode Pengajuan Ulang Review</strong>
+              <strong>
+                {editingKanban && isKanbanAssignedByMentor(editingKanban)
+                  ? 'Task dari Mentor'
+                  : 'Mode Pengajuan Ulang Review'}
+              </strong>
               <p className="mt-0.5">
-                Task sudah direview mentor. Anda dapat mengubah <strong>Task</strong> dan <strong>Evidence</strong>, lalu centang Ajukan Review untuk mengajukan ulang. Field lain terkunci.
+                {editingKanban && isKanbanAssignedByMentor(editingKanban)
+                  ? 'Anda dapat mengubah Status, Evidence, dan mengajukan review. Judul task tidak dapat diubah.'
+                  : 'Task sudah direview mentor. Anda dapat mengubah Task dan Evidence, lalu centang Ajukan Review untuk mengajukan ulang. Field lain terkunci.'}
               </p>
             </div>
           )}
